@@ -15,7 +15,7 @@ PLUGIN = SKILL.parents[1]
 VIEWER_LAUNCH = PLUGIN / "tools" / "architecture-viewer" / "launch.json"
 SHARED = ["CODING_STANDARDS.md", "CODING_CASES.md"]
 INSTRUCTIONS = ["CLAUDE.md", "AGENTS.md"]
-UNSTAMPED = {"src", "tests"}
+TEMPLATE = ".template"
 PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
 EXPO = {
     "expo_dependencies": '  "dependencies": {\n    "expo": "58.0.26"\n  },',
@@ -106,12 +106,12 @@ def program(folder: Path, kind: str, source: str) -> None:
     template = SKILL / ("python" if kind == "python" else "typescript")
     values = {"source": source, "name": folder.name.lower(), **(EXPO if kind == "expo" else WITHOUT_EXPO)}
     for each in sorted(path for path in template.rglob("*") if path.is_file()):
-        relative = each.relative_to(template)
-        target = folder / relative
-        if relative.parts[0] in UNSTAMPED:
-            write(target, each.read_text())
-        else:
+        target = folder / each.relative_to(template)
+        if target.suffix == TEMPLATE:
+            target = target.with_name(re.sub(r"^_", ".", target.stem))
             write(target, render(each, **values))
+        else:
+            write(target, each.read_text())
         if os.access(each, os.X_OK):
             target.chmod(0o755)
     lock = ["uv", "lock"] if kind == "python" else ["npm", "install", "--package-lock-only", "--no-audit", "--no-fund"]
