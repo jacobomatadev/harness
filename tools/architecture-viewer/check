@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+./install
+uv run ruff format --check
+uv run ruff check
+uv run ast-grep scan --rule ../../backend/no-comments.yml structure tests
+uv run ast-grep scan --rule no-comments.yml structure page vite.config.ts eslint.config.mjs
+uv run mypy
+uv run lint-imports --no-logo
+npx prettier --check .
+npx eslint --max-warnings 0 structure page vite.config.ts
+npx tsc
+npx depcruise structure page vite.config.ts
+# The types of the page are the ones its Python models give today.
+fresh=$(mktemp)
+./generate "$fresh"
+diff structure/document.ts "$fresh" || {
+  echo "The types of the document are stale: run ./generate and commit what it writes." >&2
+  exit 1
+}
+uv run pytest
+npx vitest run

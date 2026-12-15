@@ -1,0 +1,13 @@
+#!/bin/sh
+# Installs what the viewer runs and what it reads: its own tools, and those of each program whose imports dependency-cruiser checks.
+set -eu
+cd "$(dirname "$0")"
+uv sync --locked --quiet
+[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --no-audit --no-fund
+top=${VIEWER_REPOSITORY:-$(git rev-parse --show-toplevel)}
+git -C "$top" ls-files ':(glob)**/.dependency-cruiser.*' | while read -r rules; do
+  program=$top/$(dirname "$rules")
+  [ "$program" = "$PWD" ] ||
+    [ "$program/node_modules/.package-lock.json" -nt "$program/package-lock.json" ] ||
+    (cd "$program" && npm ci --no-audit --no-fund)
+done

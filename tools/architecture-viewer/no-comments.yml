@@ -1,0 +1,6 @@
+id: no-comments
+language: typescript
+severity: error
+message: No comments. Say it in the code (a better name, an extracted function, a type); the why of a decision lives in its ADR.
+rule:
+  kind: comment

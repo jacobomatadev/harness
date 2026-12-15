@@ -1,0 +1,62 @@
+[project]
+name = "architecture-viewer"
+version = "0"
+requires-python = "==3.14.*"
+dependencies = [
+    "griffe>=2.4.1",
+    "import-linter>=2.17",
+    "pydantic>=2.14.4",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "ast-grep-cli>=0.51.4",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # Docstrings and copyright notices are comments.
+    "D",
+    "CPY",
+    # Conflicts with the formatter.
+    "COM812",
+    # The size limits are two: complexity (C901) and arguments (PLR0913).
+    "PLR0911",
+    "PLR0912",
+    "PLR0915",
+    "PLR0917",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# import-linter checks its contracts from Python only after registering their types, as its own command does;
+# the rules a program defines itself run in its own environment.
+"structure/python.py" = ["SLF001", "S603"]
+# Reading a checkout means running git and node, as the person who opens the viewer would.
+"structure/__main__.py" = ["S603", "S607"]
+"structure/typescript.py" = ["S603", "S607"]
+"tests/**" = ["INP001", "PLR2004", "S101", "S603", "S607"]
+
+[tool.importlinter]
+root_packages = ["structure"]
+
+[[tool.importlinter.contracts]]
+name = "The command composes, describing reads the code, the document knows nothing else"
+type = "layers"
+containers = ["structure"]
+layers = ["__main__", "describe | compare", "python | typescript", "document"]
+
+[tool.mypy]
+strict = true
+files = ["structure", "tests"]
+plugins = ["pydantic.mypy"]
+enable_error_code = ["exhaustive-match"]

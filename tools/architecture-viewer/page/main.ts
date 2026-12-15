@@ -1,0 +1,461 @@
+import { select } from 'd3-selection'
+import 'd3-transition'
+import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom'
+import ELK from 'elkjs/lib/elk.bundled.js'
+import { html, nothing, render, type TemplateResult } from 'lit-html'
+import type { Structure } from '../structure/document.ts'
+import { canvasClassOf, drawing } from './draw.ts'
+import { inspector } from './inspector.ts'
+import { loudArea, placed, type Font, type Placed } from './layout.ts'
+import {
+  childrenOf,
+  Code,
+  fadedRoots,
+  LENSES,
+  sceneOf,
+  type Scene,
+} from './scene.ts'
+import {
+  fromHash,
+  LENS_NAMES,
+  reduce,
+  toHash,
+  type Action,
+  type Lens,
+  type View,
+} from './view.ts'
+import { LENS_TITLES, rulesOf } from './words.ts'
+
+type Reading =
+  | { state: 'reading' }
+  | { state: 'read'; code: Code }
+  | { state: 'failed'; reason: string }
+
+const elk = new ELK()
+const context = document.createElement('canvas').getContext('2d')
+
+let reading: Reading = { state: 'reading' }
+let view: View = fromHash(window.location.hash)
+let scene: Scene | null = null
+let placement: Placed | null = null
+let laidFor = ''
+let zoomer: ZoomBehavior<SVGSVGElement, unknown> | null = null
+let isMoving = false
+let readAt: Date | null = null
+const NARROW = 1000
+const TIME = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+})
+const SMALLEST = 0.62
+
+function measure(text: string, font: Font): number {
+  if (context === null)
+    throw new Error('This browser gives no canvas to measure text with')
+  const style = styleOf(font)
+  context.font = style.font
+  context.letterSpacing = style.letterSpacing
+
+  return context.measureText(text).width
+}
+
+const styles = new Map<Font, { font: string; letterSpacing: string }>()
+
+function styleOf(font: Font): { font: string; letterSpacing: string } {
+  const known = styles.get(font)
+  if (known !== undefined) return known
+  const probe = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  probe.setAttribute('class', 'canvas probe')
+  const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
+  text.setAttribute('class', font)
+  probe.append(text)
+  document.body.append(probe)
+  const computed = getComputedStyle(text)
+  const style = { font: computed.font, letterSpacing: computed.letterSpacing }
+  probe.remove()
+  styles.set(font, style)
+
+  return style
+}
+
+async function read(): Promise<void> {
+  reading = reading.state === 'read' ? reading : { state: 'reading' }
+  paint()
+  const response = await fetch(`/structure.json${window.location.search}`)
+  const body = await response.text()
+  reading = response.ok ? parsed(body) : { state: 'failed', reason: body }
+  readAt = new Date()
+  if (
+    reading.state === 'read' &&
+    view.lens !== 'map' &&
+    view.expanded.size === 0
+  ) {
+    view = reduce(view, {
+      type: 'reveal',
+      ids: [...LENSES[view.lens].opens(reading.code)],
+    })
+  }
+  laidFor = ''
+  await update()
+}
+
+function parsed(body: string): Reading {
+  try {
+    return { state: 'read', code: new Code(JSON.parse(body) as Structure) }
+  } catch (error) {
+    return {
+      state: 'failed',
+      reason: `${String(error)}\n\n${body.slice(0, 2000)}`,
+    }
+  }
+}
+
+function send(action: Action): void {
+  void sent(action)
+}
+
+async function sent(action: Action): Promise<void> {
+  view = reduce(view, action)
+  if (action.type !== 'hover')
+    window.history.replaceState(null, '', `#${toHash(view)}`)
+  await update()
+}
+
+function expandOrCollapse(code: Code): void {
+  void sent(
+    isAllExpanded(code)
+      ? { type: 'collapse' }
+      : { type: 'reveal', ids: code.folders() },
+  ).then(() => {
+    fit(true)
+  })
+}
+
+function isAllExpanded(code: Code): boolean {
+  return code.folders().every((id) => view.expanded.has(id))
+}
+
+async function update(): Promise<void> {
+  if (reading.state !== 'read') {
+    paint()
+    return
+  }
+  scene = sceneOf(reading.code, view)
+  const isStacked = canvasWidth() < NARROW
+  const key = JSON.stringify([view.lens, [...view.expanded].sort(), isStacked])
+  if (key !== laidFor || placement === null) {
+    const isFirst = placement === null
+    laidFor = key
+    try {
+      placement = await placed(scene, elk, measure, {
+        isNested: LENSES[view.lens].hasNestedModules,
+        isStacked,
+      })
+    } catch (error) {
+      reading = {
+        state: 'failed',
+        reason: `Could not lay out the drawing: ${String(error)}`,
+      }
+      paint()
+      return
+    }
+    paint()
+    if (isFirst) fit(false)
+    settle()
+    return
+  }
+  placement = refreshed(placement, scene)
+  paint()
+}
+
+function refreshed(previous: Placed, fresh: Scene): Placed {
+  const nodes = new Map<string, Placed['boxes'][number]['node']>()
+  const visit = (node: Placed['boxes'][number]['node']): void => {
+    nodes.set(node.id, node)
+    childrenOf(node).forEach(visit)
+  }
+  fresh.programs.forEach(visit)
+  const arrows = new Map(fresh.arrows.map((arrow) => [arrow.id, arrow]))
+
+  return {
+    ...previous,
+    boxes: previous.boxes.map((box) => ({
+      ...box,
+      node: nodes.get(box.node.id) ?? box.node,
+    })),
+    lines: previous.lines.map((line) => ({
+      ...line,
+      arrow: arrows.get(line.arrow.id) ?? line.arrow,
+    })),
+  }
+}
+
+function canvasWidth(): number {
+  return (
+    document.querySelector('svg.canvas')?.getBoundingClientRect().width ??
+    window.innerWidth
+  )
+}
+
+function settle(): void {
+  isMoving = true
+  paint()
+  window.setTimeout(() => {
+    isMoving = false
+    paint()
+  }, 320)
+}
+
+function fit(isAnimated: boolean): void {
+  const canvas = document.querySelector<SVGSVGElement>('svg.canvas')
+  if (canvas === null || placement === null || zoomer === null) return
+  const { width, height } = canvas.getBoundingClientRect()
+  const loud = loudArea(
+    placement,
+    reading.state === 'read' ? fadedRoots(reading.code, view.lens) : new Set(),
+  )
+  const area =
+    loud === null
+      ? { x: 0, y: 0, width: placement.width, height: placement.height }
+      : {
+          x: loud.x - 24,
+          y: loud.y - 60,
+          width: loud.width + 48,
+          height: loud.height + 84,
+        }
+  const fits = Math.min(
+    1.1,
+    (width - 48) / area.width,
+    (height - 48) / area.height,
+  )
+  const scale = Math.max(SMALLEST, fits)
+  const target =
+    scale > fits
+      ? zoomIdentity
+          .translate(24 - area.x * scale, 24 - area.y * scale)
+          .scale(scale)
+      : zoomIdentity
+          .translate(
+            (width - area.width * scale) / 2 - area.x * scale,
+            (height - area.height * scale) / 2 - area.y * scale,
+          )
+          .scale(scale)
+  const behavior = zoomer
+  const selection = select(canvas)
+  if (isAnimated) {
+    selection
+      .transition()
+      .duration(260)
+      .call((moving) => {
+        behavior.transform(moving, target)
+      })
+  } else {
+    behavior.transform(selection, target)
+  }
+}
+
+function lensOf(lens: Lens): void {
+  if (reading.state !== 'read') return
+  send({
+    type: 'lens',
+    lens,
+    expanded: lens === 'map' ? view.expanded : LENSES[lens].opens(reading.code),
+  })
+  window.setTimeout(() => {
+    fit(true)
+  }, 60)
+}
+
+function changesOf(code: Code): number {
+  return code.programs.reduce(
+    (sum, program) =>
+      sum +
+      (program.change === null ? 0 : 1) +
+      program.modules.filter((module) => module.change !== null).length +
+      program.symbols.filter((symbol) => symbol.change !== null).length +
+      program.dependencies.filter((dependency) => dependency.change !== null)
+        .length +
+      program.rules.filter((rule) => rule.change !== null).length,
+    0,
+  )
+}
+
+function paint(): void {
+  const code = reading.state === 'read' ? reading.code : null
+  const changes = code === null ? 0 : changesOf(code)
+  render(
+    html`
+      <header class="bar">
+        ${identity(code, changes)} ${lenses(changes)} ${tools(code)}
+      </header>
+      <main class="stage">${stage()} ${aside(code)}</main>
+    `,
+    document.body,
+  )
+}
+
+function identity(code: Code | null, changes: number): TemplateResult {
+  const base = code?.base ?? null
+  const head = new URLSearchParams(window.location.search).get('head')
+  const copy = head === null ? 'your copy' : html`<b>${head}</b>`
+
+  return html`<div class="identity">
+    <h1>Architecture</h1>
+    <p class="base">
+      ${
+        base === null
+          ? copy
+          : changes === 0
+            ? html`no changes against <b>${base}</b>`
+            : html`${copy} against <b>${base}</b>`
+      }
+    </p>
+  </div>`
+}
+
+function lenses(changes: number): TemplateResult {
+  return html`<nav class="lenses" aria-label="Lenses">
+    ${LENS_NAMES.map(
+      (lens) =>
+        html`<button
+          class=${view.lens === lens ? 'on' : ''}
+          aria-pressed=${view.lens === lens}
+          ?disabled=${lens === 'changes' && changes === 0}
+          @click=${() => {
+            lensOf(lens)
+          }}
+        >
+          ${LENS_TITLES[lens]}${lens === 'changes' && changes > 0 ? html`<span class="count">${changes}</span>` : nothing}
+        </button>`,
+    )}
+  </nav>`
+}
+
+function tools(code: Code | null): TemplateResult {
+  const isReading = reading.state === 'reading'
+
+  return html`<div class="tools">
+    ${code === null ? nothing : rulesChip(code)}
+    <button
+      class=${`round ${view.aside === 'legend' ? 'on' : ''}`}
+      title="How to read it"
+      @click=${() => {
+        send({ type: 'aside', aside: 'legend' })
+      }}
+    >
+      ?
+    </button>
+    ${
+      readAt === null
+        ? nothing
+        : html`<span class="read-at">read at ${TIME.format(readAt)}</span>`
+    }
+    ${code === null ? nothing : expandAll(code)}
+    <button
+      @click=${() => {
+        fit(true)
+      }}
+      title="Fit (F)"
+    >
+      Fit
+    </button>
+    <button class=${isReading ? 'busy' : ''} @click=${() => void read()}>
+      ${isReading ? 'Reading…' : 'Refresh'}
+    </button>
+  </div>`
+}
+
+function expandAll(code: Code): TemplateResult {
+  return html`<button
+    @click=${() => {
+      expandOrCollapse(code)
+    }}
+  >
+    ${isAllExpanded(code) ? 'Collapse all' : 'Expand all'}
+  </button>`
+}
+
+function rulesChip(code: Code): TemplateResult {
+  return html`<button
+    class=${`rules-chip ${code.rules.every((rule) => rule.is_kept) ? 'kept' : 'broken'} ${view.aside === 'rules' ? 'on' : ''}`}
+    @click=${() => {
+      send({ type: 'aside', aside: 'rules' })
+    }}
+  >
+    ${rulesOf(code.rules)}
+  </button>`
+}
+
+function stage(): TemplateResult {
+  return html`<div
+    class="canvas-wrap"
+    @click=${() => {
+      send({ type: 'select', selection: null })
+    }}
+  >
+    <svg
+      class=${`${canvasClassOf(view)}${isMoving ? ' moving' : ''}`}
+      role="img"
+      aria-label="The modules of the code and their dependencies"
+    >
+      <g class="viewport">
+        ${placement === null ? nothing : drawing(placement, view, send)}
+      </g>
+    </svg>
+    ${
+      reading.state === 'failed'
+        ? html`<div class="failure">
+            <h2>Could not read the code</h2>
+            <pre>${reading.reason}</pre>
+            <button @click=${() => void read()}>Retry</button>
+          </div>`
+        : nothing
+    }
+    ${reading.state === 'reading' && placement === null ? html`<p class="reading">Reading the code…</p>` : nothing}
+  </div>`
+}
+
+function aside(code: Code | null): TemplateResult | typeof nothing {
+  return code === null ||
+    scene === null ||
+    (view.selection === null && view.aside === null)
+    ? nothing
+    : html`<aside class="inspector">
+        ${inspector(code, view, scene.arrows, send)}
+      </aside>`
+}
+
+function start(): void {
+  paint()
+  const canvas = document.querySelector<SVGSVGElement>('svg.canvas')
+  const viewport = document.querySelector<SVGGElement>('g.viewport')
+  if (canvas === null || viewport === null) return
+  zoomer = zoom<SVGSVGElement, unknown>()
+    .scaleExtent([0.2, 2.5])
+    .on('zoom', (event: { transform: { toString(): string } }) => {
+      viewport.setAttribute('transform', event.transform.toString())
+    })
+  select(canvas).call(zoomer).on('dblclick.zoom', null)
+  window.addEventListener('resize', () => {
+    void update()
+  })
+  window.addEventListener('hashchange', () => {
+    if (window.location.hash.slice(1) === toHash(view)) return
+    view = fromHash(window.location.hash)
+    void update()
+  })
+  document.addEventListener('keydown', (event) => {
+    if (event.target instanceof HTMLInputElement) return
+    if (event.key === 'Escape') {
+      const last = [...view.expanded].at(-1)
+      if (view.aside !== null) send({ type: 'aside', aside: view.aside })
+      else if (view.selection === null && last !== undefined)
+        send({ type: 'toggle', id: last })
+      else send({ type: 'select', selection: null })
+    }
+    if (event.key === 'f') fit(true)
+  })
+  void read()
+}
+
+start()

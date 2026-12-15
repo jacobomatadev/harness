@@ -1,0 +1,33 @@
+{
+  "name": "architecture-viewer",
+  "private": true,
+  "type": "module",
+  "prettier": {
+    "semi": false,
+    "singleQuote": true
+  },
+  "dependencies": {
+    "d3-selection": "^3.0.1",
+    "d3-transition": "^3.0.2",
+    "d3-zoom": "^3.0.1",
+    "elkjs": "0.12.2",
+    "happy-dom": "^21.0.4",
+    "lit-html": "^3.3.3",
+    "purgecss": "^9.1.0",
+    "typescript": "~6.0.3"
+  },
+  "devDependencies": {
+    "@tsconfig/strictest": "^2.0.9",
+    "@types/d3-selection": "^3.0.14",
+    "@types/d3-transition": "^3.0.9",
+    "@types/d3-zoom": "^3.0.9",
+    "@types/node": "^24.19.5",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^9.39.5",
+    "json-schema-to-typescript": "^16.0.0",
+    "prettier": "^3.10.2",
+    "typescript-eslint": "^8.75.0",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  }
+}
