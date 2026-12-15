@@ -1,0 +1,17 @@
+id: no-comments
+language: python
+severity: error
+message: No comments or docstrings. Say it in the code (a better name, an extracted function, a type); the why of a decision lives in its ADR.
+rule:
+  any:
+    - kind: comment
+    - kind: expression_statement
+      has:
+        kind: string
+---
+id: no-comments
+language: typescript
+severity: error
+message: No comments. Say it in the code (a better name, an extracted function, a type); the why of a decision lives in its ADR.
+rule:
+  kind: comment

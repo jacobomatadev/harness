@@ -8,6 +8,14 @@ A coding harness for Claude Code, installed as a plugin. It gives a session the 
 | `expert-consensus` | Settles a design doubt by what the project's referents agree on, with a grade of consensus. |
 | `setup-harness` | Sets a repository up: the coding standards, their cases, the code's instructions and strict checks for each new program. |
 
+## Architecture viewer
+
+`tools/architecture-viewer` draws the repository it is called from: each program whose imports import-linter or dependency-cruiser check, its modules, interfaces, data model and rules, and what changed against `origin/HEAD`, named by the branch it points to. A program keeps its sources in `src/` and its tests in `tests/`. It needs `uv`, `node` and `npm`, and installs its own dependencies on first run.
+
+To open it in Claude Code's preview, `/setup-harness` adds [`tools/architecture-viewer/launch.json`](tools/architecture-viewer/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the newest viewer the plugin installed when it starts, so it survives plugin updates. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
+
+`tools/architecture-viewer/snapshot --help` prints the drawing for a chat instead.
+
 ## Requirements
 
 Matt Pocock's skills, from [mattpocock/skills](https://github.com/mattpocock/skills). The harness relies on them and does not bundle them. Install them first and run their `setup-matt-pocock-skills`.

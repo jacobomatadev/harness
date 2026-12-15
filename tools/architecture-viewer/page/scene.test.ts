@@ -1,0 +1,371 @@
+import { describe, expect, it } from 'vitest'
+import {
+  backend,
+  code,
+  misnamed,
+  ported,
+  unshaped,
+  features,
+} from './sample.ts'
+import { Code, LENSES, sceneOf, type Node, type Scene } from './scene.ts'
+import { reduce, START, type View } from './view.ts'
+
+function nodes(scene: Scene): Node[] {
+  const all: Node[] = []
+  const visit = (node: Node): void => {
+    all.push(node)
+    if (node.kind === 'program' || node.kind === 'module')
+      node.children.forEach(visit)
+  }
+  scene.programs.forEach(visit)
+
+  return all
+}
+
+function ids(scene: Scene): string[] {
+  return nodes(scene).map((node) => node.id)
+}
+
+function opened(...open: string[]): View {
+  return { ...START, expanded: new Set(open) }
+}
+
+function arrows(scene: Scene): string[][] {
+  return scene.arrows.map((arrow) => [arrow.from, arrow.to, ...arrow.breaks])
+}
+
+describe('the map', () => {
+  it('starts with each program and its modules, without the root package', () => {
+    expect(ids(sceneOf(code, START))).toEqual([
+      'backend',
+      'b:src.api',
+      'b:src.core',
+      'b:src.areas',
+      'app',
+      'a:src/catalog',
+    ])
+  })
+
+  it('places each module in the level of the layers contract', () => {
+    const scene = sceneOf(code, START)
+    const backendNode = scene.programs[0]
+
+    expect(backendNode?.bands.map((band) => band.title)).toEqual([
+      'api',
+      'core',
+      'areas',
+    ])
+  })
+
+  it('draws an arrow between the modules on screen, naming the rule it breaks', () => {
+    expect(arrows(sceneOf(code, START))).toEqual([
+      ['b:src.api', 'b:src.core'],
+      ['b:src.api', 'b:src.areas', 'b:features'],
+      ['b:src.core', 'b:src.areas'],
+    ])
+  })
+
+  it('shows inside an opened file a card per class and one for its public functions', () => {
+    const scene = sceneOf(code, opened('b:src.core', 'b:src.core.member'))
+    const members = nodes(scene).find(
+      (node) => node.id === 'b:src.core.member#members',
+    )
+
+    expect(ids(scene)).toContain('b:src.core.member:Member')
+    expect(ids(scene)).toContain('b:src.core.member:Members')
+    expect(
+      members?.kind === 'card' && members.rows.map((row) => row.text),
+    ).toEqual(['lend()'])
+  })
+
+  it('opens at once every folder, leaving each file as one box', () => {
+    const folders = code.folders()
+    const shown = ids(sceneOf(code, opened(...folders)))
+
+    expect(folders).toEqual(['b:src.core', 'b:src.areas'])
+    expect(shown).toEqual(
+      expect.arrayContaining(['b:src.core.member', 'b:src.areas.books']),
+    )
+    expect(shown).not.toContain('b:src.core.member:Members')
+  })
+
+  it('titles a file with its file name and a folder with its name', () => {
+    const titles = new Map(
+      nodes(sceneOf(ported, START)).flatMap((node) =>
+        node.kind === 'module' ? [[node.id, node.title] as const] : [],
+      ),
+    )
+
+    expect([titles.get('b:src.main'), titles.get('b:src.core')]).toEqual([
+      'main.py',
+      'core',
+    ])
+  })
+
+  it('draws an arrow from inside an opened module from the part beside its target', () => {
+    const scene = sceneOf(code, opened('b:src.core', 'b:src.core.member'))
+
+    expect(arrows(scene)).toContainEqual(['b:src.core', 'b:src.areas'])
+  })
+
+  it('tells the operations of a collapsed module and the lines of its implementation', () => {
+    const core = nodes(sceneOf(code, START)).find(
+      (node) => node.id === 'b:src.core',
+    )
+
+    expect(
+      core?.kind === 'module' && [
+        core.operationCount,
+        core.implementationLines,
+      ],
+    ).toEqual([0, 6])
+  })
+})
+
+describe('a selected rule', () => {
+  it('quiets every module it does not name', () => {
+    const view = reduce(START, {
+      type: 'select',
+      selection: { kind: 'rule', id: 'b:features' },
+    })
+    const quiet = nodes(sceneOf(code, view))
+      .filter((node) => 'isQuiet' in node && node.isQuiet)
+      .map((node) => node.id)
+
+    expect(quiet).toEqual(['b:src.api', 'a:src/catalog'])
+  })
+})
+
+describe('the data model lens', () => {
+  it('opens only what holds a model, leaves out programs without one and draws their relations', () => {
+    const lens = 'model' as const
+    const view = reduce(START, {
+      type: 'lens',
+      lens,
+      expanded: LENSES[lens].opens(code),
+    })
+    const scene = sceneOf(code, view)
+
+    expect(scene.programs.map((program) => program.id)).toEqual(['backend'])
+    expect(ids(scene)).toContain('b:src.areas.books:Book')
+    expect(ids(scene)).not.toContain('b:src.core.member:Members')
+    expect(arrows(scene)).toEqual([
+      ['b:src.core.member:Member', 'b:src.areas.books:Book'],
+    ])
+  })
+})
+
+describe('the bands of the data model', () => {
+  it('bands the modules by level, walling the independent siblings', () => {
+    const view = reduce(START, {
+      type: 'lens',
+      lens: 'model',
+      expanded: LENSES.model.opens(unshaped),
+    })
+    const scene = sceneOf(unshaped, view)
+    const areas = nodes(scene).find((node) => node.id === 'b:src.areas')
+
+    expect(
+      areas?.kind === 'module' && areas.bands.map((band) => band.title),
+    ).toEqual(['books · loans', 'purpose'])
+    expect(areas?.kind === 'module' && areas.walls).toEqual([
+      ['b:src.areas.loans', 'b:src.areas.books'],
+    ])
+  })
+
+  it('leaves an opened module of the map without bands or walls', () => {
+    const areas = nodes(sceneOf(features, opened('b:src.areas'))).find(
+      (node) => node.id === 'b:src.areas',
+    )
+
+    expect(areas?.kind === 'module' && areas.bands).toEqual([])
+    expect(areas?.kind === 'module' && areas.walls).toEqual([])
+  })
+})
+
+describe('the changes lens', () => {
+  it('opens what changed and quiets what did not', () => {
+    const changed = new Code({
+      programs: [
+        {
+          ...backend,
+          symbols: backend.symbols.map((each) =>
+            each.name === 'Book'
+              ? { ...each, change: 'changed' as const }
+              : each,
+          ),
+        },
+      ],
+      base: 'origin/main',
+    })
+    const lens = 'changes' as const
+    const scene = sceneOf(
+      changed,
+      reduce(START, {
+        type: 'lens',
+        lens,
+        expanded: LENSES[lens].opens(changed),
+      }),
+    )
+    const quiet = nodes(scene)
+      .filter((node) => 'isQuiet' in node && node.isQuiet)
+      .map((node) => node.id)
+
+    expect(ids(scene)).toContain('b:src.areas.books:Book')
+    expect(quiet).toEqual(['b:src.api', 'b:src.core'])
+  })
+})
+
+describe('a port', () => {
+  it('draws as implementing it the arrow of a module whose class realizes a port of the other', () => {
+    const kinds = sceneOf(ported, START).arrows.map((arrow) => [
+      arrow.from,
+      arrow.to,
+      arrow.kind,
+    ])
+
+    expect(kinds).toContainEqual(['b:src.infra', 'b:src.core', 'realization'])
+    expect(kinds).toContainEqual(['b:src.api', 'b:src.core', 'dependency'])
+  })
+
+  it('draws a function port a module fills though nothing imports it, with where it is plugged in', () => {
+    const arrow = sceneOf(ported, START).arrows.find(
+      (each) => each.from === 'b:src.infra' && each.to === 'b:src.api',
+    )
+
+    expect(arrow?.kind).toBe('realization')
+    expect(arrow?.imports).toEqual([])
+    expect(
+      arrow?.realizes.flatMap((each) => each.wiring.map((at) => at.line)),
+    ).toEqual([3])
+  })
+
+  it('fades the composition root and hides its arrows until hovered, landing them on the box', () => {
+    const scene = sceneOf(ported, START)
+    const from = (id: string) => scene.arrows.find((arrow) => arrow.from === id)
+    const main = nodes(scene).find((node) => node.id === 'b:src.main')
+
+    expect([
+      from('b:src.main')?.isFromRoot,
+      from('b:src.main')?.symbols,
+    ]).toEqual([true, []])
+    expect(from('b:src.api')?.isFromRoot).toBe(false)
+    expect(main?.kind === 'module' && main.isQuiet).toBe(true)
+  })
+})
+
+describe('the tests lens', () => {
+  it('shows the tests as one more caller, with only their arrows, landing on what they use', () => {
+    const lens = 'tests' as const
+    const scene = sceneOf(
+      ported,
+      reduce(START, {
+        type: 'lens',
+        lens,
+        expanded: LENSES[lens].opens(ported),
+      }),
+    )
+
+    expect(ids(scene)).toContain('b:tests')
+    expect(
+      scene.arrows.map((arrow) => [arrow.from, arrow.to, ...arrow.symbols]),
+    ).toEqual([['b:tests', 'b:src.api', 'b:src.api:create_app']])
+  })
+
+  it('leaves the tests out of the other lenses', () => {
+    const scene = sceneOf(ported, START)
+
+    expect(ids(scene)).not.toContain('b:tests')
+    expect(scene.arrows.map((arrow) => arrow.from)).not.toContain('b:tests')
+  })
+})
+
+describe('a library', () => {
+  it('is a tag inside the module that uses it, locked when a rule keeps it there, with no box or arrow of its own', () => {
+    const scene = sceneOf(ported, START)
+    const core = nodes(scene).find((node) => node.id === 'b:src.core')
+
+    expect(core?.kind === 'module' && core.libraries).toEqual([
+      { id: 'b:pydantic', name: 'pydantic', isConfined: true, isBroken: false },
+    ])
+    expect(ids(scene)).not.toContain('b:pydantic')
+    expect(scene.arrows.map((arrow) => arrow.to)).not.toContain('b:pydantic')
+  })
+})
+
+describe('the rules on the map', () => {
+  it('draws at rest a wall between band neighbours, a guard on what only some may import, and a seal on what keeps its inside', () => {
+    const scene = sceneOf(ported, START)
+    const node = (id: string) => nodes(scene).find((each) => each.id === id)
+    const areas = node('b:src.areas')
+    const core = node('b:src.core')
+
+    expect(scene.programs[0]?.walls).toEqual([['b:src.api', 'b:src.infra']])
+    expect(areas?.kind === 'module' && areas.guard).toEqual(['core'])
+    expect(core?.kind === 'module' && core.isSealed).toBe(true)
+  })
+
+  it('tells, with the pointer on a module, what it may not import and why', () => {
+    const scene = sceneOf(ported, { ...START, hovered: 'b:src.api' })
+    const refusal = (id: string) => {
+      const found = nodes(scene).find((each) => each.id === id)
+
+      return found?.kind === 'module' ? found.refusal : undefined
+    }
+
+    expect([
+      refusal('b:src.infra'),
+      refusal('b:src.areas'),
+      refusal('b:src.core'),
+    ]).toEqual(['| same band', 'only core', null])
+  })
+})
+
+describe('a closed module box', () => {
+  it('shows its operations, then the types they speak and what it needs', () => {
+    const scene = sceneOf(ported, START)
+    const node = (id: string) => {
+      const found = nodes(scene).find((each) => each.id === id)
+
+      return found?.kind === 'module' ? found : undefined
+    }
+    const core = node('b:src.core')
+    const api = node('b:src.api')
+
+    expect(core?.rows.map((row) => row.text)).toEqual([
+      'Members',
+      '.get(user_id, date)',
+      '.lend(user_id, date, copy)',
+    ])
+    expect(core?.types.map((tag) => tag.name)).toEqual(['Member'])
+    expect(core?.needs.map((tag) => tag.name)).toEqual(['Repository'])
+    expect(core?.operationCount).toBe(2)
+    expect(api?.needs.map((tag) => tag.name)).toEqual(['check'])
+    expect(api?.operationCount).toBe(1)
+  })
+})
+
+describe('a broken rule of the model', () => {
+  it('marks the card it names and the row of the member, in every lens that draws it', () => {
+    const cardIn = (lens: 'model' | 'changes', expanded: ReadonlySet<string>) =>
+      nodes(
+        sceneOf(misnamed, reduce(START, { type: 'lens', lens, expanded })),
+      ).find((node) => node.id === 'b:src.core.user:User')
+    const model = cardIn('model', LENSES.model.opens(misnamed))
+    const changes = cardIn(
+      'changes',
+      new Set(['b:src.core', 'b:src.core.user']),
+    )
+
+    expect(
+      model?.kind === 'card' && model.broken.map((rule) => rule.id),
+    ).toEqual(['b:names'])
+    expect(
+      model?.kind === 'card' &&
+        model.rows.map((row) => row.broken.map((rule) => rule.id)),
+    ).toEqual([['b:names'], []])
+    expect(
+      changes?.kind === 'card' && changes.broken.map((rule) => rule.id),
+    ).toEqual(['b:names'])
+  })
+})
