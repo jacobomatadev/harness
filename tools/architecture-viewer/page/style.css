@@ -776,8 +776,13 @@ pre {
   fill: color-mix(in srgb, var(--role) 60%, var(--edge));
 }
 
-.line:not(.kind-dependency) {
+.line:not(.kind-dependency, .kind-request) {
   --role: var(--edge);
+}
+
+.line.kind-request .stroke,
+.line.kind-request .head {
+  stroke-width: 2.6;
 }
 
 .line .head.hollow {
@@ -815,9 +820,16 @@ pre {
 }
 
 .lens-map .line.kind-dependency.lit .stroke,
-.lens-map .line.kind-dependency.lit .head {
+.lens-map .line.kind-dependency.lit .head,
+.lens-map .line.kind-request.lit .stroke,
+.lens-map .line.kind-request.lit .head {
   stroke: var(--role);
   stroke-width: 2.4;
+}
+
+.lens-map .line.kind-request.lit .stroke,
+.lens-map .line.kind-request.lit .head {
+  stroke-width: 3.4;
 }
 
 .canvas:not(.lens-map) {
@@ -1040,6 +1052,10 @@ pre {
 .swatch.broken {
   height: 2.5px;
   background: var(--broken);
+}
+
+.swatch.request {
+  height: 3px;
 }
 
 .swatch.realization {

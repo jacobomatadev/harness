@@ -6,7 +6,7 @@
     {
       "name": "harness",
       "source": "./",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Skills that keep a codebase to one coding standard.",
       "category": "engineering",
       "keywords": ["engineering", "skills", "standards", "refactoring"]

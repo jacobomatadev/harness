@@ -82,6 +82,10 @@ function legend(): TemplateResult {
           from the left
         </li>
         <li>
+          <span class="swatch request"></span>requests a route: from the module
+          that asks to the one of another program that serves it
+        </li>
+        <li>
           <span class="swatch realization"></span>implements a port: lands from
           the right on it, and the module that declares it calls it
         </li>
@@ -578,7 +582,7 @@ function arrowCard(code: Code, arrow: Arrow, send: Send): TemplateResult {
   const broken = code.rules.filter((rule) => arrow.breaks.includes(rule.id))
 
   return html`
-    ${header(`${nameOf(code, arrow.from)} → ${nameOf(code, arrow.to)}`, arrow.kind === 'dependency' ? 'dependency' : RELATIONS[arrow.kind][0], arrow.change, '')}
+    ${header(`${nameOf(code, arrow.from)} → ${nameOf(code, arrow.to)}`, arrow.kind === 'dependency' || arrow.kind === 'request' ? arrow.kind : RELATIONS[arrow.kind][0], arrow.change, '')}
     ${
       broken.length === 0
         ? nothing
@@ -598,7 +602,7 @@ function arrowCard(code: Code, arrow: Arrow, send: Send): TemplateResult {
           )
     }
     ${section(
-      `Imports · ${String(arrow.imports.length)}`,
+      `${arrow.kind === 'request' ? 'Routes it requests' : 'Imports'} · ${String(arrow.imports.length)}`,
       arrow.imports.map((each) => html`<li>${importRow(each)}</li>`),
       arrow.realizes.some((relation) => relation.wiring.length > 0)
         ? 'None: it fits by its types and is plugged in where it is built.'

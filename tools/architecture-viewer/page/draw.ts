@@ -828,28 +828,18 @@ function heads(
   kind: Arrow['kind'],
   points: readonly Point[],
 ): SVGTemplateResult {
-  const end = points[points.length - 1]
-  const beforeEnd = points[points.length - 2]
-  const start = points[0]
-  const afterStart = points[1]
-  if (
-    end === undefined ||
-    beforeEnd === undefined ||
-    start === undefined ||
-    afterStart === undefined
-  ) {
-    return svg``
+  const [start, afterStart] = points
+  const [beforeEnd, end] = points.slice(-2)
+  if (kind === 'composition') {
+    return start === undefined || afterStart === undefined
+      ? svg``
+      : svg`<path class="head solid" d=${diamond(start, afterStart)} />`
   }
-  switch (kind) {
-    case 'composition':
-      return svg`<path class="head solid" d=${diamond(start, afterStart)} />`
-    case 'inheritance':
-    case 'realization':
-      return svg`<path class="head hollow" d=${triangle(end, beforeEnd)} />`
-    case 'association':
-    case 'dependency':
-      return svg`<path class="head open" d=${open(end, beforeEnd)} />`
-  }
+  if (end === undefined || beforeEnd === undefined) return svg``
+
+  return kind === 'inheritance' || kind === 'realization'
+    ? svg`<path class="head hollow" d=${triangle(end, beforeEnd)} />`
+    : svg`<path class="head open" d=${open(end, beforeEnd)} />`
 }
 
 function along(tip: Point, from: Point, back: number, side: number): string {

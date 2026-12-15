@@ -49,5 +49,5 @@ function structure(): Plugin {
 export default defineConfig({
   root: 'page',
   plugins: [structure()],
-  test: { environment: 'happy-dom' },
+  test: { environment: 'happy-dom', setupFiles: ['avoid.setup.ts'] },
 })

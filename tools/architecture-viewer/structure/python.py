@@ -20,6 +20,7 @@ from importlinter.domain.imports import ModuleExpression
 from structure.document import (
     Breaking,
     Dependency,
+    Endpoint,
     Forbidden,
     Identity,
     Member,
@@ -71,6 +72,7 @@ OWN_RULES = Path(__file__).with_name("own_rules.py")
 ENVIRONMENT = Path(".venv") / "bin" / "python"
 TESTS = "tests"
 UNNAMED_OPTIONS = frozenset({"name", "type", "id"})
+HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 ONE = ""
 OPTIONAL = "0..1"
 MANY = "*"
@@ -126,6 +128,7 @@ def read(folder: Path, identity: Identity) -> Program:
         forbidden=forbidden,
         relations=code.relations(),
         rules=rules + owned,
+        serves=code.serves(),
     )
 
 
@@ -296,6 +299,20 @@ class _Code:
                 path="",
             )
             for library in libraries
+        ]
+
+    def serves(self) -> list[Endpoint]:
+        return [
+            Endpoint(
+                method=method,
+                path=path,
+                module=self.id_of(module.path),
+                source=Source(
+                    path=self._file(module), line=line, text=f"{method} {path}"
+                ),
+            )
+            for module in self._modules
+            for line, method, path in _routes(ast.parse("\n".join(module.lines)))
         ]
 
     def symbols(self) -> list[Symbol]:
@@ -577,6 +594,27 @@ def _calls(node: ast.AST, names: Names) -> Iterator[tuple[ast.Call, Names]]:
         yield node, names
     for child in ast.iter_child_nodes(node):
         yield from _calls(child, names)
+
+
+def _routes(tree: ast.Module) -> list[tuple[int, str, str]]:
+    return sorted(
+        (decorator.lineno, method.upper(), path)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        for decorator in node.decorator_list
+        for method, path in [_route(decorator)]
+        if method in HTTP_METHODS and path.startswith("/")
+    )
+
+
+def _route(decorator: ast.expr) -> tuple[str, str]:
+    match decorator:
+        case ast.Call(
+            func=ast.Attribute(attr=method), args=[ast.Constant(value=str(path)), *_]
+        ):
+            return method, path
+        case _:
+            return "", ""
 
 
 def _assigned(body: list[ast.stmt]) -> dict[str, ast.expr]:

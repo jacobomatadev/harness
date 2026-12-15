@@ -1,5 +1,6 @@
 import type {
   Dependency,
+  Endpoint,
   Method,
   Module,
   Program,
@@ -168,6 +169,8 @@ export const backend: Program = {
   relations: [relation('b:src.core.member:Member', 'b:src.areas.books:Book')],
   rules: [rule('b:features', ['b:src.areas', 'b:src.core'], false)],
   forbidden: [],
+  serves: [],
+  requests: [],
   change: null,
 }
 
@@ -181,8 +184,51 @@ export const app: Program = {
   relations: [],
   rules: [],
   forbidden: [],
+  serves: [],
+  requests: [],
   change: null,
 }
+
+function endpoint(route: string, owner: string, text: string): Endpoint {
+  const [verb = '', url = ''] = route.split(' ')
+
+  return {
+    method: verb,
+    path: url,
+    module: owner,
+    source: { path: '', line: 1, text },
+  }
+}
+
+export const requesting = new Code({
+  programs: [
+    {
+      ...backend,
+      modules: [
+        ...backend.modules,
+        module('b:src.infra', 'b:src', { level: 0 }),
+      ],
+      symbols: [...backend.symbols, symbol('b:src.api:create_app', 'function')],
+      serves: [
+        endpoint('GET /books/{id}', 'b:src.api', '@router.get("/books/{id}")'),
+        endpoint('GET /members', 'b:src.api', '@router.get("/members")'),
+      ],
+    },
+    {
+      ...app,
+      modules: [
+        ...app.modules,
+        module('a:src/shelf', 'a:src'),
+        module('a:src/shelf/remote', 'a:src/shelf', { kind: 'file' }),
+      ],
+      requests: [
+        endpoint('GET /books/{book}', 'a:src/shelf/remote', 'get({ url })'),
+        endpoint('DELETE /books/{book}', 'a:src/shelf/remote', 'del()'),
+      ],
+    },
+  ],
+  base: null,
+} satisfies Structure)
 
 export const code = new Code({
   programs: [backend, app],
@@ -353,6 +399,8 @@ const layered: Program = {
       rules: ['b:features'],
     },
   ],
+  serves: [],
+  requests: [],
   change: null,
 }
 

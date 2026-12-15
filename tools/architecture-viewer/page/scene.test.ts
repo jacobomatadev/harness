@@ -4,6 +4,7 @@ import {
   code,
   misnamed,
   ported,
+  requesting,
   unshaped,
   features,
 } from './sample.ts'
@@ -151,6 +152,21 @@ describe('the data model lens', () => {
     expect(ids(scene)).not.toContain('b:src.core.member:Members')
     expect(arrows(scene)).toEqual([
       ['b:src.core.member:Member', 'b:src.areas.books:Book'],
+    ])
+  })
+
+  it('leaves out the modules that hold no model, and their bands', () => {
+    const view = reduce(START, {
+      type: 'lens',
+      lens: 'model',
+      expanded: LENSES.model.opens(code),
+    })
+    const scene = sceneOf(code, view)
+
+    expect(ids(scene)).not.toContain('b:src.api')
+    expect(scene.programs[0]?.bands.map((band) => band.title)).toEqual([
+      'core',
+      'areas',
     ])
   })
 })
@@ -367,5 +383,29 @@ describe('a broken rule of the model', () => {
     expect(
       changes?.kind === 'card' && changes.broken.map((rule) => rule.id),
     ).toEqual(['b:names'])
+  })
+})
+
+describe('a request to another program', () => {
+  it('is an arrow from the module that asks to the one that serves the same route, whatever its parameters are called', () => {
+    const requests = sceneOf(requesting, START).arrows.filter(
+      (arrow) => arrow.kind === 'request',
+    )
+
+    expect(
+      requests.map((arrow) => [
+        arrow.from,
+        arrow.to,
+        ...arrow.imports.map((each) => each.text),
+      ]),
+    ).toEqual([['a:src/shelf', 'b:src.api', '@router.get("/books/{id}")']])
+  })
+
+  it('lands inside an opened module on the box of its own functions, which declare the route', () => {
+    const requests = sceneOf(requesting, opened('b:src.api')).arrows.filter(
+      (arrow) => arrow.kind === 'request',
+    )
+
+    expect(requests.map((arrow) => arrow.to)).toEqual(['b:src.api#members'])
   })
 })

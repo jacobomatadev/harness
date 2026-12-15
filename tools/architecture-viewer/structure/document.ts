@@ -25,6 +25,8 @@ export interface Program {
   relations: Relation[]
   rules: Rule[]
   forbidden: Forbidden[]
+  serves: Endpoint[]
+  requests: Endpoint[]
   change: Change | null
 }
 export interface Module {
@@ -112,4 +114,10 @@ export interface Forbidden {
   source: string
   target: string
   rules: string[]
+}
+export interface Endpoint {
+  method: string
+  path: string
+  module: string
+  source: Source
 }

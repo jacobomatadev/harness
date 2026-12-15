@@ -11,6 +11,7 @@ import {
   module,
   misnamed,
   ported,
+  requesting,
   symbol,
   unshaped,
   features,
@@ -647,4 +648,108 @@ describe('a rule of the model', () => {
       selection: { kind: 'rule', id: 'b:names' },
     })
   })
+})
+
+describe('a request drawn', () => {
+  it('leaves the module that asks by the side of its implementation and crosses the gap between programs to the one that serves', async () => {
+    const placement = await placed(
+      sceneOf(requesting, START),
+      new ELK(),
+      measure,
+      { isNested: false, isStacked: false },
+    )
+    const box = (id: string) =>
+      found(placement.boxes.find((each) => each.node.id === id))
+    const asking = box('a:src/shelf')
+    const serving = box('b:src.api')
+    const left = box('backend')
+    const right = box('app')
+    const { points } = found(
+      placement.lines.find((line) => line.arrow.kind === 'request'),
+    )
+
+    expect(points.at(0)).toEqual({
+      x: asking.x,
+      y: asking.y + asking.height - SIZE.head / 2,
+    })
+    expect(points.at(-1)).toEqual({
+      x: serving.x + serving.width,
+      y: serving.y + serving.height - SIZE.head / 2,
+    })
+    expect(
+      points.slice(1).some((end, index) => {
+        const start = points[index] ?? end
+
+        return (
+          Math.min(start.x, end.x) <= left.x + left.width &&
+          Math.max(start.x, end.x) >= right.x
+        )
+      }),
+    ).toBe(true)
+  })
+})
+
+describe('every arrow drawn', () => {
+  const views: [string, Code, View][] = [
+    ['the map', code, START],
+    ['a request past a neighbour', requesting, START],
+    ['an opened module', code, { ...START, expanded: new Set(['b:src.core']) }],
+    [
+      'the data model',
+      features,
+      reduce(START, {
+        type: 'lens',
+        lens: 'model',
+        expanded: LENSES.model.opens(features),
+      }),
+    ],
+  ]
+
+  it.each(views)(
+    'runs at right angles around every box it does not join, in %s',
+    async (_, source, view) => {
+      const placement = await placed(
+        sceneOf(source, view),
+        new ELK(),
+        measure,
+        {
+          isNested: LENSES[view.lens].hasNestedModules,
+          isStacked: false,
+        },
+      )
+      const obstacles = placement.boxes.filter(
+        ({ node }) =>
+          node.kind !== 'program' &&
+          !(node.kind === 'module' && node.isExpanded),
+      )
+      const segments = placement.lines.flatMap((line) =>
+        line.points.slice(1).map((end, index) => ({
+          line,
+          start: line.points[index] ?? end,
+          end,
+        })),
+      )
+      const crossing = segments.flatMap(({ line, start, end }) =>
+        obstacles
+          .filter(
+            (box) =>
+              box.node.id !== line.arrow.from &&
+              box.node.id !== line.arrow.to &&
+              Math.max(start.x, end.x) > box.x &&
+              Math.min(start.x, end.x) < box.x + box.width &&
+              Math.max(start.y, end.y) > box.y &&
+              Math.min(start.y, end.y) < box.y + box.height,
+          )
+          .map((box) => `${line.id} through ${box.node.id}`),
+      )
+
+      expect(segments.length).toBeGreaterThan(0)
+      expect(
+        segments.filter(
+          ({ start, end }) => start.x !== end.x && start.y !== end.y,
+        ),
+      ).toEqual([])
+      expect(crossing).toEqual([])
+    },
+  )
 })

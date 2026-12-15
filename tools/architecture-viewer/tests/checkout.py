@@ -36,6 +36,18 @@ from src.core import Members
 def create_app(members: Members, revision: str = "local") -> Book:
     return members.borrowed(revision)
 """,
+    "src/api/routes.py": """
+from src.core import Members
+
+
+def routed(router: Router, members: Members) -> None:
+    @router.get("/members/{name}")
+    def member(name: str) -> None:
+        members.borrowed(name)
+
+    @router.put("/members/{name}/lent", status_code=204)
+    def lend(name: str) -> None: ...
+""",
     "src/core/__init__.py": """
 from src.core.member import Member, Members
 
@@ -132,6 +144,13 @@ import { inner } from './feature/widget'
 export const widget = new Widget(inner(2))
 """,
     "src/feature/index.ts": "export { Widget, type Size } from './widget'\n",
+    "src/feature/remote.ts": """declare const client: {
+  get(options: { url: string }): Promise<unknown>
+}
+
+export const member = (name: string) =>
+  client.get({ url: '/members/{id}', query: name })
+""",
     "tests/widget.test.ts": """import { inner } from '../src/feature/widget'
 
 inner(1)

@@ -111,6 +111,13 @@ class Rule(_Written):
     change: Change | None = None
 
 
+class Endpoint(_Written):
+    method: str
+    path: str
+    module: str
+    source: Source
+
+
 class Identity(_Written):
     id: str
     name: str
@@ -124,6 +131,8 @@ class Program(Identity):
     relations: list[Relation]
     rules: list[Rule]
     forbidden: list[Forbidden] = []
+    serves: list[Endpoint] = []
+    requests: list[Endpoint] = []
     change: Change | None = None
 
 

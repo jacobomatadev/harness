@@ -1,6 +1,7 @@
 import type {
   Change,
   Dependency,
+  Endpoint,
   Module,
   Program,
   Relation,
@@ -97,7 +98,7 @@ export interface Arrow {
   id: string
   from: string
   to: string
-  kind: 'dependency' | RelationKind
+  kind: 'dependency' | 'request' | RelationKind
   label: string
   multiplicity: string
   imports: Source[]
@@ -130,6 +131,11 @@ const CARD_KINDS = new Set<Symbol['kind']>([
 ])
 export const MEMBERS = '#members'
 
+export interface Request {
+  source: string
+  served: Endpoint
+}
+
 export class Code {
   readonly modules: ReadonlyMap<string, Module>
   readonly symbols: ReadonlyMap<string, Symbol>
@@ -138,6 +144,7 @@ export class Code {
   readonly rules: readonly Rule[]
   readonly dependencies: readonly Dependency[]
   readonly relations: readonly Relation[]
+  readonly requests: readonly Request[]
   readonly compositionRoots: ReadonlySet<string>
   readonly #children: ReadonlyMap<string, Module[]>
   readonly #symbolsOf: ReadonlyMap<string, Symbol[]>
@@ -152,6 +159,7 @@ export class Code {
       (program) => program.dependencies,
     )
     this.relations = structure.programs.flatMap((program) => program.relations)
+    this.requests = requestsBetween(structure.programs)
     this.#broken = Map.groupBy(
       this.rules.flatMap((rule) =>
         rule.breaking.map((each) => ({
@@ -429,6 +437,7 @@ export class Code {
 interface LensRules {
   opens: (code: Code) => ReadonlySet<string>
   keepsProgram: (program: Program) => boolean
+  keepsModule: (code: Code, module: Module) => boolean
   showsSymbol: (symbol: Symbol) => boolean
   focus: (code: Code) => ReadonlySet<string> | null
   hasNestedModules: boolean
@@ -494,6 +503,7 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
   map: {
     opens: () => new Set(),
     keepsProgram: () => true,
+    keepsModule: () => true,
     showsSymbol: (symbol) => symbol.is_public,
     focus: () => null,
     hasNestedModules: false,
@@ -509,6 +519,10 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
     opens: (code) => opening(code, modelSymbols(code), []),
     keepsProgram: (program) =>
       program.symbols.some((symbol) => MODEL_KINDS.has(symbol.kind)),
+    keepsModule: (code, module) =>
+      [module, ...code.within(module.id)].some((each) =>
+        code.symbolsOf(each.id).some((symbol) => MODEL_KINDS.has(symbol.kind)),
+      ),
     showsSymbol: (symbol) => MODEL_KINDS.has(symbol.kind),
     focus: (code) => LENSES.model.opens(code),
     hasNestedModules: true,
@@ -527,6 +541,7 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
         ...changedDependencyEnds(code).flatMap((id) => code.ancestorsOf(id)),
       ]),
     keepsProgram: () => true,
+    keepsModule: () => true,
     showsSymbol: (symbol) => symbol.is_public,
     focus: (code) =>
       new Set([
@@ -546,6 +561,7 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
     opens: () => new Set(),
     keepsProgram: (program) =>
       program.modules.some((module) => module.kind === 'tests'),
+    keepsModule: () => true,
     showsSymbol: (symbol) => symbol.is_public,
     focus: (code) => new Set(code.tested()),
     hasNestedModules: false,
@@ -577,6 +593,9 @@ export function sceneOf(code: Code, view: View): Scene {
     })),
     arrows: [
       ...(lens.hasDependencies ? liftedArrows(code, shown, lens) : []),
+      ...(lens.hasDependencies && !lens.isAboutTests
+        ? requestArrows(code, shown, lens.hasQuietUnchanged)
+        : []),
       ...(lens.isAboutTests
         ? []
         : relationArrows(code, shown, lens.hasLiftedRelations)),
@@ -656,11 +675,12 @@ function programNode(
   view: View,
   quiet: (id: string) => boolean,
 ): ProgramNode {
+  const lens = LENSES[view.lens]
   const top = code
     .topOf(program)
+    .filter((module) => lens.keepsModule(code, module))
     .toSorted((a, b) => Number(code.isDriven(a)) - Number(code.isDriven(b)))
   const bands = bandsOf(top)
-  const lens = LENSES[view.lens]
   const hasRules = lens.hasRules
   const hovered = top.find((module) => module.id === view.hovered)
 
@@ -698,7 +718,9 @@ function moduleNode(
 ): ModuleNode {
   const isExpanded = view.expanded.has(module.id)
   const isBanded = isExpanded && LENSES[view.lens].hasBandsAtEveryDepth
-  const inside = code.childrenOf(module.id)
+  const inside = code
+    .childrenOf(module.id)
+    .filter((child) => LENSES[view.lens].keepsModule(code, child))
   const offered = code.interfaceOf(module)
   const hasQuietCards = view.selection?.kind === 'rule' && quiet(module.id)
 
@@ -1055,6 +1077,79 @@ function liftedArrows(
       },
     ]
   })
+}
+
+function requestsBetween(programs: readonly Program[]): Request[] {
+  const served = programs.flatMap((program) =>
+    program.serves.map((endpoint) => ({ program: program.id, endpoint })),
+  )
+
+  return programs.flatMap((program) =>
+    program.requests.flatMap((request) =>
+      served
+        .filter(
+          ({ program: server, endpoint }) =>
+            server !== program.id && routeOf(endpoint) === routeOf(request),
+        )
+        .map(({ endpoint }) => ({ source: request.module, served: endpoint })),
+    ),
+  )
+}
+
+function routeOf(endpoint: Endpoint): string {
+  return `${endpoint.method} ${endpoint.path.replaceAll(/\{[^}]*\}/g, '{}')}`
+}
+
+function requestArrows(
+  code: Code,
+  shown: ReadonlySet<string>,
+  isQuiet: boolean,
+): Arrow[] {
+  const grouped = Map.groupBy(
+    code.requests.flatMap((request) => {
+      const from = shownEnd(code, request.source, shown)
+      const to = shownEnd(code, request.served.module, shown)
+
+      return from === undefined || to === undefined
+        ? []
+        : [{ from, to, request }]
+    }),
+    ({ from, to }) => `${from}⇢${to}`,
+  )
+
+  return [...grouped].flatMap(([id, each]): Arrow[] => {
+    const first = each[0]
+
+    return first === undefined
+      ? []
+      : [
+          {
+            id,
+            from: first.from,
+            to: first.to,
+            kind: 'request',
+            label: '',
+            multiplicity: '',
+            imports: each.map(({ request }) => request.served.source),
+            realizes: [],
+            symbols: [],
+            isFromRoot: false,
+            breaks: [],
+            change: null,
+            isQuiet,
+          },
+        ]
+  })
+}
+
+function shownEnd(
+  code: Code,
+  module: string,
+  shown: ReadonlySet<string>,
+): string | undefined {
+  const own = `${module}${MEMBERS}`
+
+  return shown.has(own) ? own : shownChain(code, module, shown).at(-1)
 }
 
 function combined(changes: readonly (Change | null)[]): Change | null {

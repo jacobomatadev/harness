@@ -13,6 +13,7 @@ import {
   type Row,
   type Scene,
 } from './scene.ts'
+import { routed } from './route.ts'
 import { brokenInside, footOf, linesOf, operationsOf } from './words.ts'
 
 export type Measure = (text: string, font: Font) => number
@@ -165,13 +166,101 @@ export async function placed(
     return moved
   })
 
+  const boxes = shifted.flatMap((part) => part.boxes)
+  const requests = requestLines(scene.arrows, shifted, isStacked)
+  const drafted = [...shifted.flatMap((part) => part.drafts), ...requests]
+  const routes = await routed(boxes.filter(isObstacle), drafted)
+
   return {
-    boxes: shifted.flatMap((part) => part.boxes),
-    lines: shifted.flatMap((part) => part.lines),
+    boxes,
+    lines: [
+      ...shifted.flatMap((part) => part.lines),
+      ...drafted.map((line) => rerouted(line, routes.get(line.id))),
+    ],
     bands: shifted.flatMap((part) => part.bands),
-    width: Math.max(0, ...shifted.map((part) => part.x + part.width)),
+    width:
+      Math.max(0, ...shifted.map(rightOf)) +
+      (isStacked && requests.length > 0 ? GAP / 2 : 0),
     height: Math.max(0, ...shifted.map((part) => part.y + part.height)),
   }
+}
+
+function isObstacle(box: Box): boolean {
+  return (
+    box.node.kind !== 'program' &&
+    !(box.node.kind === 'module' && box.node.isExpanded)
+  )
+}
+
+function rerouted(line: Line, route: readonly Point[] | undefined): Line {
+  const end = route?.at(-1)
+  if (route === undefined || route.length < 2 || end === undefined) return line
+
+  return {
+    ...line,
+    points: [...route],
+    label: line.label === null ? null : { x: end.x + 2, y: end.y - 18 },
+  }
+}
+
+function requestLines(
+  arrows: readonly Arrow[],
+  parts: readonly Part[],
+  isStacked: boolean,
+): Line[] {
+  const placedIn = new Map(
+    parts.flatMap((part) =>
+      part.boxes.map((box) => [box.node.id, { box, part }] as const),
+    ),
+  )
+
+  return arrows.flatMap((arrow): Line[] => {
+    const asking = placedIn.get(arrow.from)
+    const serving = placedIn.get(arrow.to)
+    if (
+      arrow.kind !== 'request' ||
+      asking === undefined ||
+      serving === undefined
+    )
+      return []
+    const isLeftward = !isStacked && serving.part.x < asking.part.x
+    const channel = isStacked
+      ? Math.max(rightOf(asking.part), rightOf(serving.part)) + GAP / 2
+      : isLeftward
+        ? (rightOf(serving.part) + asking.part.x) / 2
+        : (rightOf(asking.part) + serving.part.x) / 2
+    const start = {
+      x: isLeftward ? asking.box.x : rightOf(asking.box),
+      y: bottomRowOf(asking.box),
+    }
+    const end = {
+      x: isLeftward || isStacked ? rightOf(serving.box) : serving.box.x,
+      y: bottomRowOf(serving.box),
+    }
+
+    return [
+      {
+        id: arrow.id,
+        arrow,
+        marks: null,
+        points: [
+          start,
+          { x: channel, y: start.y },
+          { x: channel, y: end.y },
+          end,
+        ],
+        label: null,
+      },
+    ]
+  })
+}
+
+function bottomRowOf(box: Box): number {
+  return box.y + box.height - SIZE.head / 2
+}
+
+function rightOf(area: { x: number; width: number }): number {
+  return area.x + area.width
 }
 
 function shift(part: Part, dx: number, dy: number): Part {
@@ -186,24 +275,35 @@ function shift(part: Part, dx: number, dy: number): Part {
     y: part.y + dy,
     boxes: part.boxes.map((box) => ({ ...box, ...moved(box) })),
     bands: part.bands.map((band) => ({ ...band, ...moved(band) })),
-    lines: part.lines.map((line) => ({
-      ...line,
-      marks:
-        line.marks === null
-          ? null
-          : {
-              ...line.marks,
-              x: line.marks.x + dx,
-              ys: line.marks.ys.map((y) => y + dy),
-              top: line.marks.top === null ? null : line.marks.top + dy,
-            },
-      points: line.points.map(moved),
-      label: line.label === null ? null : moved(line.label),
-    })),
+    lines: part.lines.map((line) => shiftedLine(line, dx, dy)),
+    drafts: part.drafts.map((line) => shiftedLine(line, dx, dy)),
+  }
+}
+
+function shiftedLine(line: Line, dx: number, dy: number): Line {
+  const moved = (point: { x: number; y: number }) => ({
+    x: point.x + dx,
+    y: point.y + dy,
+  })
+
+  return {
+    ...line,
+    marks:
+      line.marks === null
+        ? null
+        : {
+            ...line.marks,
+            x: line.marks.x + dx,
+            ys: line.marks.ys.map((y) => y + dy),
+            top: line.marks.top === null ? null : line.marks.top + dy,
+          },
+    points: line.points.map(moved),
+    label: line.label === null ? null : moved(line.label),
   }
 }
 
 type Part = Omit<Placed, 'width' | 'height'> & {
+  drafts: Line[]
   x: number
   y: number
   width: number
@@ -285,12 +385,10 @@ async function placedProgram(
 
   return {
     boxes,
-    lines: [
-      ...laid.edges.flatMap((edge) =>
-        lineOf(edge, arrowOf, marksOf(landings.get(edge.id), boxOf)),
-      ),
-      ...across.flatMap((arrow) => acrossLine(arrow, boxOf, sizes)),
-    ],
+    lines: laid.edges.flatMap((edge) =>
+      lineOf(edge, arrowOf, marksOf(landings.get(edge.id), boxOf)),
+    ),
+    drafts: across.flatMap((arrow) => acrossLine(arrow, boxOf, sizes)),
     bands: boxes.flatMap((box) => bandsOf(box, boxes)),
     x: frame?.x ?? 0,
     y: frame?.y ?? 0,

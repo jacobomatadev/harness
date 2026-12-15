@@ -516,3 +516,26 @@ def test_a_rule_the_program_defines_is_checked_in_its_own_environment(
         ("backend:src.model:Holder", ""),
         ("backend:src.model:Holder", "save"),
     ]
+
+
+def test_a_program_tells_the_routes_it_serves_and_the_ones_it_requests(
+    described: Structure,
+) -> None:
+    served = program(described, "backend").serves
+    requested = program(described, "app").requests
+
+    assert [(each.method, each.path, each.module) for each in served] == [
+        ("GET", "/members/{name}", "backend:src.api.routes"),
+        ("PUT", "/members/{name}/lent", "backend:src.api.routes"),
+    ]
+    assert [(each.method, each.path, each.module) for each in requested] == [
+        ("GET", "/members/{id}", "app:src/feature/remote"),
+    ]
+    assert (served[0].source.line, served[0].source.text) == (
+        5,
+        "GET /members/{name}",
+    )
+    assert (requested[0].source.line, requested[0].source.text) == (
+        6,
+        "GET /members/{id}",
+    )

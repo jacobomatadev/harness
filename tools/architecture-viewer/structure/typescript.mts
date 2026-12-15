@@ -8,6 +8,7 @@ import type {
 import ts from 'typescript'
 import type {
   Dependency,
+  Endpoint,
   Forbidden,
   Source,
   Member,
@@ -26,6 +27,7 @@ const CODE = /\.[mc]?[jt]sx?$/
 const DECLARATION = /\.d\.[mc]?ts$/
 const INDEX = /^index\.[mc]?[jt]sx?$/
 const LIBRARY = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//
+const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete'])
 
 type Identity = Pick<Program, 'id' | 'name' | 'path'>
 
@@ -81,6 +83,8 @@ export function read(folder: string, identity: Identity): Program {
       code.rule(rule, cruised),
     ),
     forbidden: code.forbidden(cruised.summary.ruleSetUsed?.forbidden ?? []),
+    serves: [],
+    requests: code.requests(),
     change: null,
   }
 }
@@ -305,6 +309,32 @@ class Code {
     }
 
     return [...merged.values()]
+  }
+
+  requests(): Endpoint[] {
+    return this.#files.flatMap((file) => {
+      const source = this.#source(file)
+      const found: Endpoint[] = []
+      const visit = (node: ts.Node): void => {
+        const route = routeOf(node)
+        if (route !== undefined) {
+          const { line } = source.getLineAndCharacterOfPosition(node.getStart())
+          found.push({
+            ...route,
+            module: this.moduleId(file),
+            source: {
+              path: `${this.#identity.path}/${file}`,
+              line: line + 1,
+              text: `${route.method} ${route.path}`,
+            },
+          })
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(source)
+
+      return found
+    })
   }
 
   #plugged(file: string): Relation[] {
@@ -941,6 +971,30 @@ function calleeOf(node: ts.Node): ts.Node | undefined {
 
   return ts.isCallExpression(node) || ts.isNewExpression(node)
     ? node.expression
+    : undefined
+}
+
+function routeOf(node: ts.Node): { method: string; path: string } | undefined {
+  if (!ts.isCallExpression(node)) return undefined
+  if (!ts.isPropertyAccessExpression(node.expression)) return undefined
+  const method = node.expression.name.text
+  const url = urlOf(node.arguments[0])
+
+  return HTTP_METHODS.has(method) && url?.startsWith('/') === true
+    ? { method: method.toUpperCase(), path: url }
+    : undefined
+}
+
+function urlOf(argument: ts.Expression | undefined): string | undefined {
+  if (argument === undefined) return undefined
+  if (ts.isStringLiteralLike(argument)) return argument.text
+  if (!ts.isObjectLiteralExpression(argument)) return undefined
+  const url = argument.properties
+    .filter(ts.isPropertyAssignment)
+    .find((each) => ts.isIdentifier(each.name) && each.name.text === 'url')
+
+  return url !== undefined && ts.isStringLiteralLike(url.initializer)
+    ? url.initializer.text
     : undefined
 }
 
