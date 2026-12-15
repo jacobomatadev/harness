@@ -1,0 +1,48 @@
+[project]
+name = "harness"
+version = "0"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff]
+extend-include = ["skills/setup-harness/write"]
+extend-exclude = ["skills/setup-harness/python", "tools"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # Docstrings and copyright notices are comments.
+    "D",
+    "CPY",
+    # Conflicts with the formatter.
+    "COM812",
+    # The size limits are two: complexity (C901) and arguments (PLR0913).
+    "PLR0911",
+    "PLR0912",
+    "PLR0915",
+    "PLR0917",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Writing a repository means running git, uv and npm in it, as the person who sets it up would, and telling
+# them what it wrote.
+"skills/setup-harness/write" = ["S603", "S607", "T201"]
+"tests/**" = ["INP001", "PLR2004", "S101", "S603", "S607"]
+
+[tool.mypy]
+strict = true
+files = ["skills/setup-harness/write", "tests"]
+enable_error_code = ["exhaustive-match"]
