@@ -94,15 +94,7 @@ export interface CardNode {
   broken: Rule[]
 }
 
-export interface TestsNode {
-  kind: 'tests'
-  id: string
-  module: Module
-  partition: number | null
-  isQuiet: boolean
-}
-
-export type Node = ProgramNode | ModuleNode | CardNode | TestsNode
+export type Node = ProgramNode | ModuleNode | CardNode
 
 export interface Arrow {
   id: string
@@ -226,9 +218,7 @@ export class Code {
 
     return this.dependencies.some(
       (dependency) =>
-        inside.has(dependency.target) &&
-        !inside.has(dependency.source) &&
-        !this.isTest(dependency.source),
+        inside.has(dependency.target) && !inside.has(dependency.source),
     )
   }
 
@@ -248,10 +238,7 @@ export class Code {
 
   topOf(program: Program): Module[] {
     const roots = program.modules.filter(
-      (module) =>
-        module.parent === null &&
-        module.kind !== 'library' &&
-        module.kind !== 'tests',
+      (module) => module.parent === null && module.kind !== 'library',
     )
     const [only] = roots
 
@@ -414,20 +401,6 @@ export class Code {
     return this.modules.get(id)?.kind === 'library'
   }
 
-  isTest(id: string): boolean {
-    return this.modules.get(id)?.kind === 'tests'
-  }
-
-  tested(): string[] {
-    return this.dependencies
-      .filter((dependency) => this.isTest(dependency.source))
-      .flatMap((dependency) => [
-        dependency.source,
-        dependency.target,
-        ...this.ancestorsOf(dependency.target),
-      ])
-  }
-
   isExpandable(module: Module): boolean {
     return (
       this.childrenOf(module.id).length > 0 ||
@@ -454,7 +427,6 @@ interface LensRules {
   hasDependencies: boolean
   hasLiftedRelations: boolean
   hasQuietUnchanged: boolean
-  isAboutTests: boolean
   hasFadedRoots: boolean
   hasRules: boolean
   hasBandsAtEveryDepth: boolean
@@ -520,7 +492,6 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
     hasDependencies: true,
     hasLiftedRelations: true,
     hasQuietUnchanged: false,
-    isAboutTests: false,
     hasFadedRoots: true,
     hasRules: true,
     hasBandsAtEveryDepth: false,
@@ -539,7 +510,6 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
     hasDependencies: false,
     hasLiftedRelations: false,
     hasQuietUnchanged: false,
-    isAboutTests: false,
     hasFadedRoots: false,
     hasRules: false,
     hasBandsAtEveryDepth: true,
@@ -562,25 +532,8 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
     hasDependencies: true,
     hasLiftedRelations: true,
     hasQuietUnchanged: true,
-    isAboutTests: false,
     hasFadedRoots: false,
     hasRules: true,
-    hasBandsAtEveryDepth: false,
-  },
-  tests: {
-    opens: () => new Set(),
-    keepsProgram: (program) =>
-      program.modules.some((module) => module.kind === 'tests'),
-    keepsModule: () => true,
-    showsSymbol: (symbol) => symbol.is_public,
-    focus: (code) => new Set(code.tested()),
-    hasNestedModules: false,
-    hasDependencies: true,
-    hasLiftedRelations: true,
-    hasQuietUnchanged: false,
-    isAboutTests: true,
-    hasFadedRoots: false,
-    hasRules: false,
     hasBandsAtEveryDepth: false,
   },
 }
@@ -603,12 +556,10 @@ export function sceneOf(code: Code, view: View): Scene {
     })),
     arrows: [
       ...(lens.hasDependencies ? liftedArrows(code, shown, lens) : []),
-      ...(lens.hasDependencies && !lens.isAboutTests
+      ...(lens.hasDependencies
         ? requestArrows(code, shown, lens.hasQuietUnchanged)
         : []),
-      ...(lens.isAboutTests
-        ? []
-        : relationArrows(code, shown, lens.hasLiftedRelations)),
+      ...relationArrows(code, shown, lens.hasLiftedRelations),
     ].map((arrow) =>
       named === null ||
       (named.has(arrow.from) && named.has(arrow.to)) ||
@@ -705,17 +656,6 @@ function programNode(
         ...moduleNode(code, module, view, quiet),
         ...(hasRules ? ruledOf(code, module, top, hovered) : {}),
       })),
-      ...program.modules
-        .filter(
-          (module) => module.kind === 'tests' && LENSES[view.lens].isAboutTests,
-        )
-        .map((module): TestsNode => ({
-          kind: 'tests',
-          id: module.id,
-          module,
-          partition: bands.length === 0 ? null : -1,
-          isQuiet: false,
-        })),
     ],
   }
 }
@@ -1084,17 +1024,13 @@ function isDependency(link: Dependency | Relation): link is Dependency {
 function liftedArrows(
   code: Code,
   shown: ReadonlySet<string>,
-  { hasQuietUnchanged, isAboutTests, hasFadedRoots }: LensRules,
+  { hasQuietUnchanged, hasFadedRoots }: LensRules,
 ): Arrow[] {
   const links = [
     ...code.dependencies.filter(
-      (dependency) =>
-        code.isTest(dependency.source) === isAboutTests &&
-        !code.isLibrary(dependency.target),
+      (dependency) => !code.isLibrary(dependency.target),
     ),
-    ...(isAboutTests
-      ? []
-      : code.relations.filter((relation) => relation.kind === 'realization')),
+    ...code.relations.filter((relation) => relation.kind === 'realization'),
   ]
   const grouped = Map.groupBy(
     links.flatMap((link) => {

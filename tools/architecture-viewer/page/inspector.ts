@@ -115,10 +115,6 @@ function legend(): TemplateResult {
           <span class="swatch faded"></span>entry and composition root: faded,
           their arrows on hover
         </li>
-        <li>
-          <span class="swatch tests"></span>tests, in their lens: one more
-          caller, landing on what they use
-        </li>
         <li><span class="swatch broken"></span>breaks a rule of the CI</li>
         <li><span class="swatch band"></span>level of the layers contract</li>
         <li>
@@ -229,22 +225,16 @@ function moduleCard(
           </button>`
         : nothing
     }
-    ${
-      module.kind === 'tests'
-        ? nothing
-        : html`
-            ${section(
-              `Interface · ${String(offered.length)}`,
-              offered.map((symbol) => symbolRow(symbol, send)),
-              'Empty: callers go into its parts.',
-            )}
-            ${section(
-              `Implementation · ${linesOf(code.implementationLines(module))}`,
-              hidden.map((symbol) => symbolRow(symbol, send)),
-              'It keeps nothing beyond what its interface offers.',
-            )}
-          `
-    }
+    ${section(
+      `Interface · ${String(offered.length)}`,
+      offered.map((symbol) => symbolRow(symbol, send)),
+      'Empty: callers go into its parts.',
+    )}
+    ${section(
+      `Implementation · ${linesOf(code.implementationLines(module))}`,
+      hidden.map((symbol) => symbolRow(symbol, send)),
+      'It keeps nothing beyond what its interface offers.',
+    )}
     ${section(
       'Depends on',
       uses.map(([target, each]) =>

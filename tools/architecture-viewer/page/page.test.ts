@@ -300,36 +300,6 @@ describe('the arrows of a module', () => {
   })
 })
 
-describe('the tests lens drawn', () => {
-  it('puts the tests above what they call, landing on the row they use', async () => {
-    const view = reduce(START, {
-      type: 'lens',
-      lens: 'tests',
-      expanded: new Set(),
-    })
-    const placement = await placed(sceneOf(ported, view), new ELK(), measure, {
-      isNested: false,
-      isStacked: false,
-    })
-    const box = (id: string) =>
-      placement.boxes.find((each) => each.node.id === id)
-    const api = box('b:src.api')
-    const marks = placement.lines.find(
-      (line) => line.arrow.from === 'b:tests',
-    )?.marks
-
-    expect(box('b:tests')?.y).toBeLessThan(api?.y ?? NaN)
-    expect(marks?.ys).toEqual([
-      (api?.y ?? NaN) +
-        rowMiddle(
-          SIZE.head,
-          api?.rows.findIndex((row) => row.text.startsWith('create_app')) ??
-            NaN,
-        ),
-    ])
-  })
-})
-
 describe('a library drawn', () => {
   it('is a tag inside its module, with a lock when a rule keeps it there', async () => {
     const placement = await placed(sceneOf(ported, START), new ELK(), measure, {

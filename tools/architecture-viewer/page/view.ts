@@ -1,6 +1,8 @@
-export const LENS_NAMES = ['map', 'model', 'changes', 'tests'] as const
+export const LENS_NAMES = ['map', 'model', 'changes'] as const
 
 export type Lens = (typeof LENS_NAMES)[number]
+
+export const TABS: readonly Lens[] = ['map', 'model']
 
 const SELECTABLE = ['module', 'symbol', 'arrow', 'rule'] as const
 

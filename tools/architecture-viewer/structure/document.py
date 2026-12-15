@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 type Change = Literal["added", "removed", "changed"]
-type ModuleKind = Literal["package", "file", "library", "tests"]
+type ModuleKind = Literal["package", "file", "library"]
 type SymbolKind = Literal[
     "class", "protocol", "model", "enumeration", "function", "type", "constant"
 ]

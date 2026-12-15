@@ -70,7 +70,6 @@ COLLECTIONS = frozenset(
 CONFIGURATION = "pyproject.toml"
 OWN_RULES = Path(__file__).with_name("own_rules.py")
 ENVIRONMENT = Path(".venv") / "bin" / "python"
-TESTS = "tests"
 UNNAMED_OPTIONS = frozenset({"name", "type", "id"})
 HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 ONE = ""
@@ -115,16 +114,14 @@ def read(folder: Path, identity: Identity) -> Program:
         for contract, _ in checks
         for module, level in _levels(contract).items()
     }
-    tests = code.tested(folder / TESTS)
     forbidden = _forbidden(
         code, report.graph, [each for each, _ in checks], roots, set(levels)
     )
     return Program(
         **identity.model_dump(),
-        modules=code.modules(levels, _libraries(report.graph, roots))
-        + code.tests_module(tests),
+        modules=code.modules(levels, _libraries(report.graph, roots)),
         symbols=code.symbols(),
-        dependencies=_dependencies(code, report.graph, roots, broken) + tests,
+        dependencies=_dependencies(code, report.graph, roots, broken),
         forbidden=forbidden,
         relations=code.relations(),
         rules=rules + owned,
@@ -179,79 +176,6 @@ class _Code:
             symbol=self.id_of(f"{'.'.join(parts[:cut])}:{named}"),
             member=".".join(member),
         )
-
-    def tested(self, folder: Path) -> list[Dependency]:
-        imports: dict[str, list[Source]] = defaultdict(list)
-        symbols: dict[str, list[str]] = defaultdict(list)
-        for file in sorted(folder.rglob("*.py")) if folder.is_dir() else []:
-            lines = file.read_text().splitlines()
-            where = (
-                f"{self._identity.path}/{TESTS}/{file.relative_to(folder).as_posix()}"
-            )
-            for node in ast.walk(ast.parse("\n".join(lines))):
-                if not isinstance(node, ast.Import | ast.ImportFrom):
-                    continue
-                for target, used in self._imported_by(node):
-                    imports[target].append(
-                        Source(
-                            path=where,
-                            line=node.lineno,
-                            text=lines[node.lineno - 1].strip(),
-                        )
-                    )
-                    symbols[target].extend(
-                        each for each in used if each not in symbols[target]
-                    )
-        return [
-            Dependency(
-                source=self.id_of(TESTS),
-                target=target,
-                imports=found,
-                symbols=symbols[target],
-            )
-            for target, found in imports.items()
-        ]
-
-    def tests_module(self, tests: list[Dependency]) -> list[Module]:
-        return (
-            [
-                Module(
-                    id=self.id_of(TESTS),
-                    name=TESTS,
-                    parent=None,
-                    kind="tests",
-                    path=f"{self._identity.path}/{TESTS}",
-                )
-            ]
-            if tests
-            else []
-        )
-
-    def _imported_by(
-        self, node: ast.Import | ast.ImportFrom
-    ) -> Iterator[tuple[str, list[str]]]:
-        ours = {module.path for module in self._modules}
-        match node:
-            case ast.ImportFrom(module=str(imported), names=names) if imported in ours:
-                yield (
-                    self.id_of(imported),
-                    [
-                        self._symbol_id(found)
-                        for alias in names
-                        for found in [
-                            self._definition(
-                                f"{imported}.{alias.name}", self._modules[0]
-                            )
-                        ]
-                        if found is not None and not isinstance(found, griffe.Module)
-                    ],
-                )
-            case ast.Import(names=names):
-                for alias in names:
-                    if alias.name in ours:
-                        yield self.id_of(alias.name), []
-            case _:
-                return
 
     def imported(self, importer: str, imported: str) -> list[str]:
         module = next(each for each in self._modules if each.path == importer)

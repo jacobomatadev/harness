@@ -14,7 +14,7 @@ const ADVANCE_PER_EM = 0.6
 const sizes = new Map<Font, number>()
 const USAGE = `Prints the drawing of the code for a chat: a <style> with what it uses and one <svg>.
 
-  --lens map|model|changes|tests   what to look at (map)
+  --lens map|model|changes   what to look at (map)
   --program FOLDER                 only the program in this folder, again for more
   --expand ID                      open this module, again for more
   --focus ID                       frame only this module, again for more (what the lens brings out)
@@ -67,7 +67,7 @@ const code = new Code({
 })
 if (lens === 'changes' && LENSES.changes.focus(code)?.size === 0)
   throw new Error(
-    `Nothing changes against ${code.base ?? values.base}: map, model and tests show the code as it is.`,
+    `Nothing changes against ${code.base ?? values.base}: map and model show the code as it is.`,
   )
 const opened = new Set([...LENSES[lens].opens(code), ...values.expand])
 process.stdout.write(

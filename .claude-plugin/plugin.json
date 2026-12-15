@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "A coding harness: boy-scout refactors, expert consensus and project setup. Requires Matt Pocock's skills.",
   "author": { "name": "Jacobo Mata Pinilla" },
   "license": "MIT",

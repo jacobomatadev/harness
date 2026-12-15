@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { fromHash, reduce, START, toHash } from './view.ts'
+import { fromHash, LENS_NAMES, reduce, START, toHash } from './view.ts'
 
 describe('the view', () => {
+  it('looks at the map, the data model or what the map changes, and nothing else', () => {
+    expect(LENS_NAMES).toEqual(['map', 'model', 'changes'])
+    expect(fromHash('#lens=tests').lens).toBe('map')
+  })
+
   it('opens a module and closes it again', () => {
     const open = reduce(START, { type: 'toggle', id: 'core' })
 

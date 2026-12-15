@@ -271,32 +271,6 @@ describe('a port', () => {
   })
 })
 
-describe('the tests lens', () => {
-  it('shows the tests as one more caller, with only their arrows, landing on what they use', () => {
-    const lens = 'tests' as const
-    const scene = sceneOf(
-      ported,
-      reduce(START, {
-        type: 'lens',
-        lens,
-        expanded: LENSES[lens].opens(ported),
-      }),
-    )
-
-    expect(ids(scene)).toContain('b:tests')
-    expect(
-      scene.arrows.map((arrow) => [arrow.from, arrow.to, ...arrow.symbols]),
-    ).toEqual([['b:tests', 'b:src.api', 'b:src.api:create_app']])
-  })
-
-  it('leaves the tests out of the other lenses', () => {
-    const scene = sceneOf(ported, START)
-
-    expect(ids(scene)).not.toContain('b:tests')
-    expect(scene.arrows.map((arrow) => arrow.from)).not.toContain('b:tests')
-  })
-})
-
 describe('a library', () => {
   it('is a tag inside the module that uses it, locked when a rule keeps it there, with no box or arrow of its own', () => {
     const scene = sceneOf(ported, START)

@@ -255,7 +255,6 @@ export const ported = new Code({
               : each,
         ),
         module('b:src.main', 'b:src', { kind: 'file', path: 'main.py' }),
-        module('b:tests', null, { kind: 'tests', path: 'backend/tests' }),
         module('b:src.infra', 'b:src', { level: 0 }),
         module('b:src.infra.store', 'b:src.infra', { kind: 'file' }),
       ],
@@ -273,7 +272,6 @@ export const ported = new Code({
         ),
         dependency('b:src.infra.store', 'b:src.core'),
         dependency('b:src.main', 'b:src.api', [], ['b:src.api:create_app']),
-        dependency('b:tests', 'b:src.api', [], ['b:src.api:create_app']),
         dependency('b:src.main', 'b:src.infra.store'),
       ],
       relations: [

@@ -200,11 +200,6 @@ def test_an_app_import_that_breaks_a_rule_names_it(described: Structure) -> None
             "app:src/feature/widget",
             ["app:only-the-interface-of-a-module"],
         ),
-        (
-            "app:tests",
-            "app:src/feature/widget",
-            ["app:tests-use-only-interfaces"],
-        ),
     ]
     assert [(rule.name, rule.is_kept) for rule in app.rules] == [
         ("only-the-interface-of-a-module", False),
@@ -290,45 +285,18 @@ def test_an_app_rule_broken_outside_the_map_shows_where(described: Structure) ->
     ] == [[("app/tests/widget.test.ts", 1)]]
 
 
-def test_the_tests_are_one_more_caller_with_what_they_use(
-    described: Structure,
-) -> None:
-    calls = {
-        structure.id: [
-            (each.target, each.symbols, [(at.path, at.line) for at in each.imports])
-            for each in structure.dependencies
-            if each.source == f"{structure.id}:tests"
-        ]
+def test_the_tests_stay_out_of_what_is_drawn(described: Structure) -> None:
+    modules = [
+        module.id for structure in described.programs for module in structure.modules
+    ]
+    callers = {
+        each.source
         for structure in described.programs
-    }
-    kinds = {
-        module.id: module.kind
-        for structure in described.programs
-        for module in structure.modules
+        for each in structure.dependencies
     }
 
-    assert (kinds["backend:tests"], kinds["app:tests"]) == ("tests", "tests")
-    assert calls == {
-        "backend": [
-            (
-                "backend:src.api",
-                ["backend:src.api:create_app"],
-                [("backend/tests/test_app.py", 1)],
-            )
-        ],
-        "app": [
-            (
-                "app:src/feature/widget",
-                ["app:src/feature/widget:inner"],
-                [("app/tests/widget.test.ts", 1)],
-            )
-        ],
-    }
-    assert [
-        each.breaks
-        for each in program(described, "app").dependencies
-        if each.source == "app:tests"
-    ] == [["app:tests-use-only-interfaces"]]
+    assert [each for each in modules if each.endswith(":tests")] == []
+    assert [each for each in callers if each.endswith(":tests")] == []
 
 
 FEATURES = {

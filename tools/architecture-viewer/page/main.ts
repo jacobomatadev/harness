@@ -17,7 +17,7 @@ import {
 } from './scene.ts'
 import {
   fromHash,
-  LENS_NAMES,
+  TABS,
   reduce,
   toHash,
   type Action,
@@ -314,20 +314,35 @@ function identity(code: Code | null, changes: number): TemplateResult {
 }
 
 function lenses(changes: number): TemplateResult {
+  const isFiltered = view.lens === 'changes'
+
   return html`<nav class="lenses" aria-label="Lenses">
-    ${LENS_NAMES.map(
+    ${TABS.map(
       (lens) =>
         html`<button
-          class=${view.lens === lens ? 'on' : ''}
+          class=${view.lens === lens || (isFiltered && lens === 'map') ? 'on' : ''}
           aria-pressed=${view.lens === lens}
-          ?disabled=${lens === 'changes' && changes === 0}
           @click=${() => {
             lensOf(lens)
           }}
         >
-          ${LENS_TITLES[lens]}${lens === 'changes' && changes > 0 ? html`<span class="count">${changes}</span>` : nothing}
+          ${LENS_TITLES[lens]}
         </button>`,
     )}
+    ${
+      changes === 0
+        ? nothing
+        : html`<button
+            class=${`only-changes ${isFiltered ? 'on' : ''}`}
+            aria-pressed=${isFiltered}
+            title="Only what changes, on the map"
+            @click=${() => {
+              lensOf(isFiltered ? 'map' : 'changes')
+            }}
+          >
+            <span class="count">${changes}</span>${LENS_TITLES.changes}
+          </button>`
+    }
   </nav>`
 }
 

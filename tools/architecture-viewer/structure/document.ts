@@ -1,4 +1,4 @@
-export type ModuleKind = 'package' | 'file' | 'library' | 'tests'
+export type ModuleKind = 'package' | 'file' | 'library'
 export type Change = 'added' | 'removed' | 'changed'
 export type SymbolKind =
   | 'class'

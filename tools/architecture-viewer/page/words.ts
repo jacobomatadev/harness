@@ -10,8 +10,7 @@ import type { Lens } from './view.ts'
 export const LENS_TITLES: Readonly<Record<Lens, string>> = {
   map: 'Modules',
   model: 'Data model',
-  changes: 'Changes',
-  tests: 'Tests',
+  changes: 'changes',
 }
 
 export const BADGES: Readonly<Record<Symbol['kind'], string>> = {
@@ -38,7 +37,6 @@ export const MODULE_KINDS: Readonly<Record<Module['kind'], string>> = {
   package: 'package',
   file: 'file',
   library: 'library',
-  tests: 'tests',
 }
 
 export const CHANGES: Readonly<Record<Change, string>> = {

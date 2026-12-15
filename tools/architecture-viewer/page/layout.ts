@@ -8,7 +8,6 @@ import {
   type Library,
   type ModuleNode,
   type Tag,
-  type TestsNode,
   type Node,
   type Row,
   type Scene,
@@ -31,7 +30,6 @@ export const SIZE = {
   chips: 24,
   tagLabel: 46,
   tagGap: 5,
-  tests: 48,
   badge: 20,
   chevron: 18,
   maxWidth: 280,
@@ -433,8 +431,6 @@ function sizesOf(node: Node, measure: Measure): [string, Sized][] {
       return moduleSizes(node, measure)
     case 'card':
       return cardSizes(node, measure)
-    case 'tests':
-      return testsSizes(node, measure)
   }
 }
 
@@ -560,28 +556,6 @@ function cardSizes(node: CardNode, measure: Measure): [string, Sized][] {
     tags: [],
     anchors: new Map(),
     column,
-    metaWidth: 0,
-  }
-  return [[node.id, sized]]
-}
-
-function testsSizes(node: TestsNode, measure: Measure): [string, Sized][] {
-  const sized: Sized = {
-    width: clamp(
-      Math.max(
-        measure(node.module.name, 'title'),
-        measure(node.module.path, 'foot'),
-      ) +
-        SIZE.pad * 2,
-    ),
-    height: SIZE.tests,
-    rows: [],
-    more: 0,
-    hidden: new Set(),
-    chips: [],
-    tags: [],
-    anchors: new Map(),
-    column: 0,
     metaWidth: 0,
   }
   return [[node.id, sized]]
@@ -784,12 +758,6 @@ function elkNode(
         ...(node.partition === null
           ? {}
           : { layoutOptions: partitionOf(node.partition) }),
-      }
-    case 'tests':
-      return {
-        id: node.id,
-        ...sizeOf(sizes, node.id),
-        layoutOptions: partitionOf(node.partition),
       }
   }
 }

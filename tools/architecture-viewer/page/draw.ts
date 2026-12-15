@@ -18,7 +18,6 @@ import {
   type CardNode,
   type ModuleNode,
   type Node,
-  type TestsNode,
   type Row,
 } from './scene.ts'
 import { isSelected, type Action, type View } from './view.ts'
@@ -257,8 +256,6 @@ function leaf(
       return moduleLeaf(box, node, isQuiet, view, send)
     case 'card':
       return cardLeaf(box, node, isQuiet, view, send)
-    case 'tests':
-      return testsLeaf(box, node, view, send)
     case 'program':
       return svg``
   }
@@ -349,33 +346,6 @@ function cardLeaf(
       ${changeDot(box.width, change)}
       ${ruleDot(box.width - (change === null ? 12 : 24), 12, node.broken, send)}
       ${rows(box, SIZE.cardHead, view, send)}
-    </g>
-  `
-}
-
-function testsLeaf(
-  box: Box,
-  node: TestsNode,
-  view: View,
-  send: Send,
-): SVGTemplateResult {
-  return svg`
-    <g
-      class=${classes('box', 'tests', isPicked(view, node.id) && 'picked')}
-      style=${place(box)}
-      @click=${stop(() => {
-        send({ type: 'select', selection: { kind: 'module', id: node.id } })
-      })}
-      @pointerenter=${() => {
-        send({ type: 'hover', id: node.id })
-      }}
-      @pointerleave=${() => {
-        send({ type: 'hover', id: null })
-      }}
-    >
-      <rect class="body" style=${frame(box)} rx="10" />
-      <text class="title" x=${SIZE.pad} y="20">${node.module.name}</text>
-      <text class="foot" x=${SIZE.pad} y="37">${node.module.path}</text>
     </g>
   `
 }

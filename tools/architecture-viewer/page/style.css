@@ -165,6 +165,10 @@ pre {
   cursor: default;
 }
 
+.lenses .only-changes {
+  margin-left: 6px;
+}
+
 .lenses .count {
   min-width: 18px;
   padding: 0 5px;
@@ -428,17 +432,6 @@ pre {
   font: 500 11px var(--sans);
   fill: var(--ink-3);
   font-variant-numeric: tabular-nums;
-}
-
-.box.tests .body {
-  fill: var(--added-soft);
-  stroke: var(--added);
-  stroke-dasharray: 4 3;
-}
-
-.lens-tests .line:not(.broken) .stroke,
-.lens-tests .line:not(.broken) .head {
-  stroke: var(--added);
 }
 
 .chip-body {
@@ -1044,11 +1037,6 @@ pre {
     var(--edge) 0 5px,
     transparent 5px 9px
   );
-}
-
-.swatch.swatch.tests {
-  height: 2px;
-  background: var(--added);
 }
 
 .swatch.library {

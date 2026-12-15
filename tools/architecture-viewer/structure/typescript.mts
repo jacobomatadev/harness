@@ -22,7 +22,6 @@ import type {
 } from './document.ts'
 
 const SOURCES = 'src'
-const TESTS = 'tests'
 const CODE = /\.[mc]?[jt]sx?$/
 const DECLARATION = /\.d\.[mc]?ts$/
 const INDEX = /^index\.[mc]?[jt]sx?$/
@@ -66,18 +65,14 @@ export function read(folder: string, identity: Identity): Program {
         !DECLARATION.test(file),
     )
   const code = new Code(folder, identity, files, program)
-  const tests = code.tested(cruised)
 
   return {
     id: identity.id,
     name: identity.name,
     path: identity.path,
-    modules: [
-      ...code.modules(libraries(cruised)),
-      ...(tests.length === 0 ? [] : [code.testsModule()]),
-    ],
+    modules: code.modules(libraries(cruised)),
     symbols: code.symbols(),
-    dependencies: [...code.dependencies(cruised), ...tests],
+    dependencies: code.dependencies(cruised),
     relations: code.relations(),
     rules: (cruised.summary.ruleSetUsed?.forbidden ?? []).map((rule) =>
       code.rule(rule, cruised),
@@ -249,50 +244,6 @@ class Code {
       symbols: [...new Set(dependency.symbols)],
       breaks: [...new Set(dependency.breaks)].sort(),
     }))
-  }
-
-  tested(cruised: ICruiseResult): Dependency[] {
-    const found = new Map<string, Dependency>()
-    for (const module of cruised.modules) {
-      if (!module.source.startsWith(`${TESTS}/`)) continue
-      for (const dependency of module.dependencies) {
-        if (!this.#files.includes(dependency.resolved)) continue
-        const target = this.moduleId(dependency.resolved)
-        const known = found.get(target) ?? {
-          source: this.idOf(TESTS),
-          target,
-          imports: [],
-          symbols: [],
-          breaks: [],
-          change: null,
-        }
-        known.imports.push(...this.#imports(module.source, dependency.module))
-        known.symbols.push(...this.#imported(module.source, dependency.module))
-        known.breaks.push(
-          ...(dependency.rules ?? []).map((rule) => this.idOf(rule.name)),
-        )
-        found.set(target, known)
-      }
-    }
-
-    return [...found.values()].map((dependency) => ({
-      ...dependency,
-      symbols: [...new Set(dependency.symbols)],
-      breaks: [...new Set(dependency.breaks)].sort(),
-    }))
-  }
-
-  testsModule(): Module {
-    return {
-      id: this.idOf(TESTS),
-      name: TESTS,
-      parent: null,
-      kind: 'tests',
-      path: `${this.#identity.path}/${TESTS}`,
-      level: null,
-      interface: [],
-      change: null,
-    }
   }
 
   relations(): Relation[] {
