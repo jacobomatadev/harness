@@ -1,0 +1,15 @@
+{
+  "name": "harness",
+  "owner": { "name": "Jacobo Mata Pinilla" },
+  "description": "A coding harness for Claude Code: coding standards, boy-scout refactors, expert consensus and a project setup skill.",
+  "plugins": [
+    {
+      "name": "harness",
+      "source": "./",
+      "version": "0.1.0",
+      "description": "Skills that keep a codebase to one coding standard.",
+      "category": "engineering",
+      "keywords": ["engineering", "skills", "standards", "refactoring"]
+    }
+  ]
+}
