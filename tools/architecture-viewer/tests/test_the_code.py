@@ -13,7 +13,7 @@ REPOSITORY = Path(
         text=True,
     ).stdout.strip()
 )
-DESCRIBED = describe(REPOSITORY, TOOL.relative_to(REPOSITORY).as_posix())
+DESCRIBED = describe(REPOSITORY)
 
 
 def passes(folder: Path) -> bool:
