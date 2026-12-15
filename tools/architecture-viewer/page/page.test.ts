@@ -90,20 +90,16 @@ describe('the drawn map', () => {
     )
   })
 
-  it('draws under each closed module its implementation, taller the more lines it hides', async () => {
+  it('ends a closed module with what it needs, telling its lines in its header', async () => {
     const { page } = await drawn(START)
-    const block = (name: string) =>
-      Number(
-        [...page.querySelectorAll('.box.module')]
-          .find((box) => box.querySelector('.title')?.textContent === name)
-          ?.querySelector('.implementation')
-          ?.getAttribute('height'),
-      )
-
-    expect(block('core')).toBeGreaterThan(block('api'))
-    expect(texts(page, '.implementation-lines')).toEqual(
-      expect.arrayContaining(['6 lines', '0 lines']),
+    const core = found(
+      [...page.querySelectorAll('.box.module')].find(
+        (box) => box.querySelector('.title')?.textContent === 'core',
+      ),
     )
+
+    expect(page.querySelectorAll('.implementation')).toHaveLength(0)
+    expect(texts(core, '.meta')).toEqual(['6 lines'])
   })
 
   it('draws red only the arrow whose import breaks a rule', async () => {
@@ -651,7 +647,7 @@ describe('a rule of the model', () => {
 })
 
 describe('a request drawn', () => {
-  it('leaves the module that asks by the side of its implementation and crosses the gap between programs to the one that serves', async () => {
+  it('leaves the module that asks by its side, low, and lands on the side of the one that serves', async () => {
     const placement = await placed(
       sceneOf(requesting, START),
       new ELK(),
@@ -662,8 +658,6 @@ describe('a request drawn', () => {
       found(placement.boxes.find((each) => each.node.id === id))
     const asking = box('a:src/shelf')
     const serving = box('b:src.api')
-    const left = box('backend')
-    const right = box('app')
     const { points } = found(
       placement.lines.find((line) => line.arrow.kind === 'request'),
     )
@@ -676,16 +670,6 @@ describe('a request drawn', () => {
       x: serving.x + serving.width,
       y: serving.y + serving.height - SIZE.head / 2,
     })
-    expect(
-      points.slice(1).some((end, index) => {
-        const start = points[index] ?? end
-
-        return (
-          Math.min(start.x, end.x) <= left.x + left.width &&
-          Math.max(start.x, end.x) >= right.x
-        )
-      }),
-    ).toBe(true)
   })
 })
 
@@ -752,4 +736,39 @@ describe('every arrow drawn', () => {
       expect(crossing).toEqual([])
     },
   )
+})
+
+describe('a card drawn', () => {
+  it('lines up the types of its fields in a column of their own', async () => {
+    const view = {
+      ...START,
+      expanded: new Set(['b:src.core', 'b:src.core.user']),
+    }
+    const placement = await placed(
+      sceneOf(features, view),
+      new ELK(),
+      measure,
+      {
+        isNested: false,
+        isStacked: false,
+      },
+    )
+    const page = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    render(
+      drawing(placement, view, () => undefined),
+      page,
+    )
+    const user = found(
+      [...page.querySelectorAll('.box.card')].find(
+        (box) => box.querySelector('.title')?.textContent === 'User',
+      ),
+    )
+    const xs = [...user.querySelectorAll('.row-type')].map((each) =>
+      each.getAttribute('x'),
+    )
+
+    expect(texts(user, '.row-type')).toEqual(['str', 'Priorities | None'])
+    expect(new Set(xs).size).toBe(1)
+    expect(user.querySelectorAll('.mark')).toHaveLength(0)
+  })
 })

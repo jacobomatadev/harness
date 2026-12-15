@@ -89,10 +89,6 @@ function legend(): TemplateResult {
           <span class="swatch realization"></span>implements a port: lands from
           the right on it, and the module that declares it calls it
         </li>
-        <li>
-          <span class="swatch implementation"></span>implementation: taller the
-          more lines behind the interface
-        </li>
         <li class="kinds">
           ${(
             [

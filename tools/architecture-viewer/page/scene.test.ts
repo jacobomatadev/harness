@@ -9,6 +9,7 @@ import {
   features,
 } from './sample.ts'
 import { Code, LENSES, sceneOf, type Node, type Scene } from './scene.ts'
+import { shortType } from './words.ts'
 import { reduce, START, type View } from './view.ts'
 
 function nodes(scene: Scene): Node[] {
@@ -407,5 +408,75 @@ describe('a request to another program', () => {
     )
 
     expect(requests.map((arrow) => arrow.to)).toEqual(['b:src.api#members'])
+  })
+})
+
+describe('an opened file', () => {
+  const scene = sceneOf(ported, opened('b:src.core', 'b:src.core.member'))
+  const find = (id: string) => nodes(scene).find((node) => node.id === id)
+
+  it('stacks what it offers, then the types it speaks, then what it needs', () => {
+    const file = find('b:src.core.member')
+    const partitions = Object.fromEntries(
+      nodes(scene).flatMap((node) =>
+        node.kind === 'card' ? [[node.title, node.partition]] : [],
+      ),
+    )
+
+    expect(
+      file?.kind === 'module' && file.bands.map((band) => band.title),
+    ).toEqual(['', 'types', 'needs'])
+    expect(partitions).toEqual({
+      Members: 0,
+      member: 0,
+      Member: 1,
+      Repository: 2,
+    })
+  })
+
+  it('shows on a card only what is public, a member after a dot', () => {
+    const members = find('b:src.core.member:Members')
+
+    expect(
+      members?.kind === 'card' && members.rows.map((row) => row.text),
+    ).toEqual(['.get(user_id, date)', '.lend(user_id, date, copy)'])
+  })
+
+  it('shows each field of a model with its type, and each value of an enumeration', () => {
+    const view = opened(
+      'b:src.core',
+      'b:src.core.user',
+      'b:src.areas',
+      'b:src.areas.purpose',
+    )
+    const card = (id: string) =>
+      nodes(sceneOf(features, view)).find((node) => node.id === id)
+    const user = card('b:src.core.user:User')
+    const priority = card('b:src.areas.purpose:Priority')
+
+    expect(
+      user?.kind === 'card' && user.rows.map((row) => [row.text, row.type]),
+    ).toEqual([
+      ['.name', 'str'],
+      ['.priorities', 'Priorities | None'],
+    ])
+    expect(
+      priority?.kind === 'card' && priority.rows.map((row) => row.text),
+    ).toEqual(['.CALM', '.STRONG'])
+  })
+})
+
+describe('a type', () => {
+  it('reads without the modules it names, its annotations or more than three choices', () => {
+    expect(shortType('list[health.WellnessKey]')).toBe('list[WellnessKey]')
+    expect(shortType('dt.date')).toBe('date')
+    expect(
+      shortType(
+        'Annotated[health.Sleep | health.State | health.Transit | health.Water | health.Pain, Field(discriminator="key")]',
+      ),
+    ).toBe('Sleep | State | Transit … +2')
+    expect(shortType('dict[health.Key, list[str]] | None')).toBe(
+      'dict[Key, list[str]] | None',
+    )
   })
 })

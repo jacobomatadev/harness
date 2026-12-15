@@ -12,10 +12,19 @@ import type {
   Symbol,
 } from '../structure/document.ts'
 import type { Lens, View } from './view.ts'
-import { INDEPENDENT, onlyOf, ruleText, SAME_BAND, UP } from './words.ts'
+import {
+  INDEPENDENT,
+  onlyOf,
+  ruleText,
+  SAME_BAND,
+  shortType,
+  TIERS,
+  UP,
+} from './words.ts'
 
 export interface Row {
   text: string
+  type: string
   symbol: string | null
   kind: Symbol['kind'] | 'method' | null
   isPublic: boolean
@@ -80,6 +89,7 @@ export interface CardNode {
   title: string
   symbol: Symbol | null
   rows: Row[]
+  partition: number | null
   isQuiet: boolean
   broken: Rule[]
 }
@@ -722,7 +732,13 @@ function moduleNode(
     .childrenOf(module.id)
     .filter((child) => LENSES[view.lens].keepsModule(code, child))
   const offered = code.interfaceOf(module)
-  const hasQuietCards = view.selection?.kind === 'rule' && quiet(module.id)
+  const { cards, bands } = cardsAndBands(
+    code,
+    module,
+    view,
+    inside,
+    view.selection?.kind === 'rule' && quiet(module.id),
+  )
 
   return {
     kind: 'module',
@@ -755,12 +771,12 @@ function moduleNode(
     guard: [],
     isSealed: false,
     refusal: null,
-    bands: isBanded ? bandsOf(inside) : [],
+    bands,
     walls: isBanded ? wallsOf(code, inside) : [],
     children: isExpanded
       ? [
           ...inside.map((child) => moduleNode(code, child, view, quiet)),
-          ...cardsOf(code, module, LENSES[view.lens], hasQuietCards),
+          ...cards,
         ]
       : [],
   }
@@ -873,6 +889,7 @@ function cardsOf(
       title: symbol.name,
       symbol,
       rows: membersOf(code, symbol),
+      partition: null,
       isQuiet,
       broken: code.brokenAt(symbol.id),
     }))
@@ -888,10 +905,51 @@ function cardsOf(
           title: module.name,
           symbol: null,
           rows: loose.map((symbol) => rowOf(code, symbol)),
+          partition: null,
           isQuiet,
           broken: [],
         },
       ]
+}
+
+function cardsAndBands(
+  code: Code,
+  module: Module,
+  view: View,
+  inside: readonly Module[],
+  isQuiet: boolean,
+): { cards: CardNode[]; bands: Band[] } {
+  if (!view.expanded.has(module.id)) return { cards: [], bands: [] }
+  const lens = LENSES[view.lens]
+  const cards = cardsOf(code, module, lens, isQuiet)
+  if (inside.length > 0)
+    return { cards, bands: lens.hasBandsAtEveryDepth ? bandsOf(inside) : [] }
+  const tiers = tiersOf(cards)
+
+  return {
+    cards: cards.map((card) => ({
+      ...card,
+      partition: tiers.length > 0 ? tierOf(card.symbol) : null,
+    })),
+    bands: tiers,
+  }
+}
+
+function tierOf(symbol: Symbol | null): number {
+  if (symbol === null) return 0
+  if (symbol.kind === 'protocol') return 2
+
+  return TYPE_KINDS.has(symbol.kind) ? 1 : 0
+}
+
+function tiersOf(cards: readonly CardNode[]): Band[] {
+  const present = [...new Set(cards.map((card) => tierOf(card.symbol)))].sort(
+    (a, b) => a - b,
+  )
+
+  return present.length < 2
+    ? []
+    : present.map((level) => ({ level, title: TIERS[level] ?? '' }))
 }
 
 export function portOf(relation: Relation): string {
@@ -916,6 +974,7 @@ function operationRowsOf(code: Code, symbol: Symbol): Row[] {
     rowOf(code, symbol),
     ...publicMethods(symbol).map((method): Row => ({
       text: `.${method.name}(${method.parameters.map((parameter) => parameter.name).join(', ')})`,
+      type: '',
       symbol: symbol.id,
       kind: 'method',
       isPublic: true,
@@ -940,6 +999,7 @@ export function rowOf(code: Code, symbol: Symbol): Row {
 
   return {
     text,
+    type: '',
     symbol: symbol.id,
     kind: symbol.kind,
     isPublic: symbol.is_public,
@@ -949,41 +1009,49 @@ export function rowOf(code: Code, symbol: Symbol): Row {
 }
 
 function membersOf(code: Code, symbol: Symbol): Row[] {
-  if (symbol.kind === 'type' && symbol.fields.length === 0) {
-    return [
-      {
-        text: symbol.type,
-        symbol: null,
-        kind: null,
-        isPublic: true,
-        change: null,
-        broken: [],
-      },
-    ]
-  }
+  if (symbol.kind === 'type' && symbol.fields.length === 0)
+    return [memberRow(shortType(symbol.type), '', null, [])]
   const isEnumeration = symbol.kind === 'enumeration'
 
   return [
-    ...symbol.fields.map((field) => ({
-      text:
-        isEnumeration || field.type === ''
-          ? field.name
-          : `${field.name}: ${field.type}`,
-      symbol: null,
-      kind: null,
-      isPublic: isEnumeration || field.is_public,
-      change: field.change,
-      broken: code.brokenAt(symbol.id, field.name),
-    })),
-    ...symbol.methods.map((method) => ({
-      text: `${method.name}(${method.parameters.map((parameter) => parameter.name).join(', ')})`,
-      symbol: null,
-      kind: null,
-      isPublic: method.is_public,
-      change: method.change,
-      broken: code.brokenAt(symbol.id, method.name),
-    })),
+    ...symbol.fields
+      .filter((field) => isEnumeration || field.is_public)
+      .map((field) =>
+        memberRow(
+          `.${field.name}`,
+          isEnumeration ? '' : shortType(field.type),
+          field.change,
+          code.brokenAt(symbol.id, field.name),
+        ),
+      ),
+    ...symbol.methods
+      .filter((method) => method.is_public)
+      .map((method) =>
+        memberRow(
+          `.${method.name}(${method.parameters.map((parameter) => parameter.name).join(', ')})`,
+          '',
+          method.change,
+          code.brokenAt(symbol.id, method.name),
+        ),
+      ),
   ]
+}
+
+function memberRow(
+  text: string,
+  type: string,
+  change: Change | null,
+  broken: Rule[],
+): Row {
+  return {
+    text,
+    type,
+    symbol: null,
+    kind: null,
+    isPublic: true,
+    change,
+    broken,
+  }
 }
 
 function shownChain(

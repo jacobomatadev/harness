@@ -14,7 +14,7 @@ import {
   type Scene,
 } from './scene.ts'
 import { routed } from './route.ts'
-import { brokenInside, footOf, linesOf, operationsOf } from './words.ts'
+import { brokenInside, linesOf } from './words.ts'
 
 export type Measure = (text: string, font: Font) => number
 
@@ -38,6 +38,7 @@ export const SIZE = {
   minWidth: 148,
   maxRows: 6,
   maxCardRows: 9,
+  typeGap: 16,
 }
 
 export interface Chip {
@@ -57,6 +58,8 @@ export interface Box {
   chips: Chip[]
   tags: TagLine[]
   anchors: ReadonlyMap<string, number>
+  column: number
+  metaWidth: number
 }
 
 export interface TagChip {
@@ -119,6 +122,8 @@ interface Sized {
   chips: Chip[]
   tags: TagLine[]
   anchors: ReadonlyMap<string, number>
+  column: number
+  metaWidth: number
 }
 
 const GAP = 64
@@ -442,6 +447,12 @@ function moduleSizes(node: ModuleNode, measure: Measure): [string, Sized][] {
     node.module.kind === 'file' ? node.rows.length : SIZE.maxRows,
   )
   const chips = chipsOf(node.libraries, measure)
+  const metaWidth = Math.ceil(
+    measure(
+      `${linesOf(node.implementationLines)}${withBreaks(node.breaksInside)}`,
+      'foot',
+    ),
+  )
   const named = [
     { label: 'types', tags: node.types },
     { label: 'needs', tags: node.needs },
@@ -460,7 +471,10 @@ function moduleSizes(node: ModuleNode, measure: Measure): [string, Sized][] {
       measure(node.title, 'title') +
         SIZE.chevron +
         SIZE.pad * 2 +
-        8 +
+        24 +
+        metaWidth +
+        (node.isSealed ? 14 : 0) +
+        (node.module.change === null ? 0 : 14) +
         (node.guard.length === 0
           ? 0
           : measure(node.guard.join(', '), 'foot') + 28),
@@ -471,24 +485,13 @@ function moduleSizes(node: ModuleNode, measure: Measure): [string, Sized][] {
           SIZE.pad * 2 +
           (row.kind === 'method' ? 34 : 24),
       ),
-      measure(
-        `${operationsOf(node.operationCount)}${withBreaks(node.breaksInside)} ${linesOf(node.implementationLines)}`,
-        'foot',
-      ) +
-        SIZE.pad * 2 +
-        32,
     ),
   )
   const tags = named.map((line) => tagLineOf(line, width, measure))
   const below = SIZE.head + rowsHeight(shown)
   const sized: Sized = {
     width,
-    height:
-      below +
-      tagsHeight(tags) +
-      chipsHeight(chips) +
-      implementationHeight(node.implementationLines) +
-      SIZE.pad,
+    height: below + tagsHeight(tags) + chipsHeight(chips) + SIZE.pad,
     tags,
     anchors: new Map([
       ...shown.rows.flatMap((row, index) =>
@@ -508,29 +511,56 @@ function moduleSizes(node: ModuleNode, measure: Measure): [string, Sized][] {
       node.rows.slice(shown.rows.length).flatMap((row) => row.symbol ?? []),
     ),
     chips,
+    column: 0,
+    metaWidth,
   }
   return [[node.id, sized]]
 }
 
 function cardSizes(node: CardNode, measure: Measure): [string, Sized][] {
   const shown = fitted(node.rows, SIZE.maxCardRows)
+  const typed = shown.rows.filter((row) => row.type !== '')
+  const column = Math.ceil(
+    Math.min(
+      SIZE.maxWidth / 2,
+      Math.max(0, ...typed.map((row) => measure(row.text, 'row-text'))),
+    ),
+  )
   const width = clamp(
     Math.max(
       measure(node.title, 'title') + SIZE.badge + SIZE.pad * 2 + 8,
       ...shown.rows.map(
-        (row) => measure(row.text, 'row-text') + SIZE.pad * 2 + 16,
+        (row) =>
+          SIZE.pad * 2 +
+          (row.type === ''
+            ? measure(row.text, 'row-text')
+            : column + SIZE.typeGap + measure(row.type, 'row-text')),
       ),
     ),
   )
   const sized: Sized = {
     width,
     height: SIZE.cardHead + rowsHeight(shown) + 6,
-    rows: clipped(shown.rows, width - SIZE.pad * 2 - 16, measure),
+    rows: shown.rows.map((row) =>
+      row.type === ''
+        ? { ...row, text: clip(row.text, width - SIZE.pad * 2, measure) }
+        : {
+            ...row,
+            text: clip(row.text, column, measure),
+            type: clip(
+              row.type,
+              width - SIZE.pad * 2 - column - SIZE.typeGap,
+              measure,
+            ),
+          },
+    ),
     more: shown.more,
     hidden: new Set(),
     chips: [],
     tags: [],
     anchors: new Map(),
+    column,
+    metaWidth: 0,
   }
   return [[node.id, sized]]
 }
@@ -551,6 +581,8 @@ function testsSizes(node: TestsNode, measure: Measure): [string, Sized][] {
     chips: [],
     tags: [],
     anchors: new Map(),
+    column: 0,
+    metaWidth: 0,
   }
   return [[node.id, sized]]
 }
@@ -722,8 +754,7 @@ function elkNode(
       const title =
         measure(node.title, 'title') +
         measure(
-          footOf(node.operationCount, node.implementationLines) +
-            withBreaks(node.breaksInside),
+          linesOf(node.implementationLines) + withBreaks(node.breaksInside),
           'foot',
         ) +
         SIZE.chevron +
@@ -747,7 +778,13 @@ function elkNode(
       }
     }
     case 'card':
-      return { id: node.id, ...sizeOf(sizes, node.id) }
+      return {
+        id: node.id,
+        ...sizeOf(sizes, node.id),
+        ...(node.partition === null
+          ? {}
+          : { layoutOptions: partitionOf(node.partition) }),
+      }
     case 'tests':
       return {
         id: node.id,
@@ -792,8 +829,7 @@ function banded(
   if (!isNested || owner.bands.length === 0) {
     return { children: children.map(({ shape }) => shape) }
   }
-  const levelOf = (child: Node) =>
-    child.kind === 'module' ? child.partition : null
+  const levelOf = partitionOfNode
   const rows = owner.bands.map((band) => ({
     id: `${owner.id}${BAND}${String(band.level)}`,
     layoutOptions: { 'elk.padding': padding(0, 0, 0) },
@@ -818,6 +854,10 @@ function banded(
 }
 
 const BAND = '|band|'
+
+function partitionOfNode(node: Node): number | null {
+  return node.kind === 'program' ? null : node.partition
+}
 
 function padding(top: number, left: number, around: number): string {
   return `[top=${String(top)},left=${String(left)},bottom=${String(around)},right=${String(around)}]`
@@ -896,10 +936,6 @@ function chipsOf(libraries: readonly Library[], measure: Measure): Chip[] {
   })
 }
 
-export function implementationHeight(lines: number): number {
-  return Math.max(SIZE.row, Math.round(9 * Math.log2(lines + 1)))
-}
-
 export function withBreaks(count: number): string {
   return count === 0 ? '' : ` · ${brokenInside(count)}`
 }
@@ -954,10 +990,21 @@ function collected(
   return nodes.flatMap((node) => {
     const shape = shapes.find((child) => child.id === node.id)
     if (shape === undefined) return []
-    const { rows, more, chips, tags, anchors } = sizes.get(node.id) ?? unsized()
+    const { rows, more, chips, tags, anchors, column, metaWidth } =
+      sizes.get(node.id) ?? unsized()
 
     return [
-      { node, ...frameOf(shape), rows, more, chips, tags, anchors },
+      {
+        node,
+        ...frameOf(shape),
+        rows,
+        more,
+        chips,
+        tags,
+        anchors,
+        column,
+        metaWidth,
+      },
       ...collected(shape, childrenOf(node), sizes),
     ]
   })
@@ -982,6 +1029,8 @@ function unsized(): Sized {
     chips: [],
     tags: [],
     anchors: new Map(),
+    column: 0,
+    metaWidth: 0,
   }
 }
 
@@ -1018,8 +1067,7 @@ function bandsOf(frame: Box, boxes: readonly Box[]): BandBox[] {
     const inside = boxes.filter(
       (box) =>
         owner.children.includes(box.node) &&
-        box.node.kind === 'module' &&
-        box.node.partition === band.level,
+        partitionOfNode(box.node) === band.level,
     )
     if (inside.length === 0) return []
     const top = Math.min(...inside.map((box) => box.y)) - 12

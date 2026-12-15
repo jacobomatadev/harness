@@ -533,29 +533,9 @@ pre {
   fill: var(--broken);
 }
 
-.implementation {
-  fill: url(#hatch);
-  stroke: var(--line);
-}
-
-.implementation.empty {
-  fill: none;
-  stroke: var(--line-2);
-  stroke-dasharray: 3 3;
-}
-
-.hatch-ground {
-  fill: var(--surface-2);
-}
-
-.hatch-line {
-  stroke: var(--line);
-  stroke-width: 2;
-}
-
-.implementation-lines {
+.meta {
   font: 500 11px var(--mono);
-  fill: var(--ink-2);
+  fill: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
 
@@ -582,6 +562,11 @@ pre {
 .row-text {
   font: 400 11.5px var(--mono);
   fill: var(--ink-2);
+}
+
+.row-type {
+  font: 400 11.5px var(--mono);
+  fill: var(--ink-3);
 }
 
 .row-badge {
@@ -660,11 +645,6 @@ pre {
 
 .row.is-removed .row-text {
   text-decoration: line-through;
-  fill: var(--ink-3);
-}
-
-.mark {
-  font: 500 11.5px var(--mono);
   fill: var(--ink-3);
 }
 
@@ -1066,18 +1046,7 @@ pre {
   );
 }
 
-.swatch.implementation {
-  height: 12px;
-  border-radius: 3px;
-  border: 1px solid var(--line);
-  background: repeating-linear-gradient(
-    45deg,
-    var(--surface-2) 0 3px,
-    var(--line) 3px 5px
-  );
-}
-
-.swatch.tests {
+.swatch.swatch.tests {
   height: 2px;
   background: var(--added);
 }

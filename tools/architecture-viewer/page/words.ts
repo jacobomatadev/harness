@@ -82,17 +82,6 @@ export function portOf(label: string, owner: string): string {
   return label === '' ? owner : `${label} of ${owner}`
 }
 
-export function footOf(
-  operationCount: number,
-  implementationLines: number,
-): string {
-  return `${operationsOf(operationCount)} · ${linesOf(implementationLines)}`
-}
-
-export function operationsOf(count: number): string {
-  return count === 1 ? '1 operation' : `${String(count)} operations`
-}
-
 export function linesOf(count: number): string {
   return count === 1 ? '1 line' : `${String(count)} lines`
 }
@@ -103,4 +92,40 @@ export function brokenInside(count: number): string {
   return count === 1
     ? '1 rule broken inside'
     : `${String(count)} rules broken inside`
+}
+
+export const TIERS: readonly string[] = ['', 'types', 'needs']
+
+const CHOICES = 3
+
+export function shortType(text: string): string {
+  const bare = unannotated(text).replaceAll(/\b[a-z_][a-z0-9_]*\./g, '')
+  const choices = topLevel(bare, '|')
+
+  return choices.length > CHOICES
+    ? `${choices.slice(0, CHOICES).join(' | ')} … +${String(choices.length - CHOICES)}`
+    : bare
+}
+
+function unannotated(text: string): string {
+  const inside = /^Annotated\[(.*)\]$/s.exec(text.trim())?.[1]
+
+  return inside === undefined ? text : (topLevel(inside, ',')[0] ?? text)
+}
+
+function topLevel(text: string, separator: string): string[] {
+  const parts: string[] = []
+  let depth = 0
+  let start = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text.charAt(index)
+    if (character === '[' || character === '(') depth += 1
+    if (character === ']' || character === ')') depth -= 1
+    if (character === separator && depth === 0) {
+      parts.push(text.slice(start, index).trim())
+      start = index + 1
+    }
+  }
+
+  return [...parts, text.slice(start).trim()]
 }

@@ -2,8 +2,6 @@ import { html, nothing, svg, type SVGTemplateResult } from 'lit-html'
 import { repeat } from 'lit-html/directives/repeat.js'
 import type { Change, Rule, Source, Symbol } from '../structure/document.ts'
 import {
-  chipsHeight,
-  implementationHeight,
   tagsHeight,
   rowsHeight,
   SIZE,
@@ -24,7 +22,7 @@ import {
   type Row,
 } from './scene.ts'
 import { isSelected, type Action, type View } from './view.ts'
-import { BADGES, brokenInside, footOf, linesOf, operationsOf } from './words.ts'
+import { BADGES, linesOf } from './words.ts'
 
 type Send = (action: Action) => void
 
@@ -52,10 +50,6 @@ export function drawing(
       <pattern id="refused" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <rect class="refused-ground" width="7" height="7" />
         <line class="refused-line" x1="0" y1="0" x2="0" y2="7" />
-      </pattern>
-      <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-        <rect class="hatch-ground" width="6" height="6" />
-        <line class="hatch-line" x1="0" y1="0" x2="0" y2="6" />
       </pattern>
     </defs>
     ${repeat(
@@ -244,7 +238,7 @@ function container(
         send({ type: 'toggle', id: node.id })
       })}
       <text class="title" x=${SIZE.pad + SIZE.chevron} y="22">${node.title}</text>
-      <text class="foot" x=${box.width - SIZE.pad} y="22" text-anchor="end">${footOf(node.operationCount, node.implementationLines)}${breaksOf(node.breaksInside)}</text>
+      <text class="meta" x=${rightOfHead(box, node.module.change)} y="22" text-anchor="end">${linesOf(node.implementationLines)}${breaksOf(node.breaksInside)}</text>
       ${changeDot(box.width, node.module.change)}
     </g>
   `
@@ -283,7 +277,7 @@ function moduleLeaf(
       style=${place(box)}
       tabindex="0"
       role="button"
-      aria-label=${`${node.title}: ${footOf(node.operationCount, node.implementationLines)}`}
+      aria-label=${`${node.title}: ${linesOf(node.implementationLines)}`}
       @click=${stop(() => {
         send({ type: 'select', selection: { kind: 'module', id: node.id } })
       })}
@@ -313,8 +307,7 @@ function moduleLeaf(
       ${rows(box, SIZE.head, view, send)}
       ${tagLines(box, send)}
       ${chips(box)}
-      ${implementation(box, node)}
-      ${guarded(box, node)}
+      ${headRight(box, node)}
       ${refused(box, node)}
     </g>
   `
@@ -398,7 +391,7 @@ function rows(
 
   return svg`
     <line class="rule" x1="0" x2=${box.width} y1=${top} y2=${top} />
-    ${box.rows.map((row, index) => rowLine(row, top + 18 + index * SIZE.row, box.width, view, send))}
+    ${box.rows.map((row, index) => rowLine(row, top + 18 + index * SIZE.row, box, view, send))}
     ${
       box.more > 0
         ? svg`<text class="more" x=${SIZE.pad + 14} y=${top + 18 + box.rows.length * SIZE.row}>and ${box.more} more</text>`
@@ -410,10 +403,11 @@ function rows(
 function rowLine(
   row: Row,
   y: number,
-  width: number,
+  box: Box,
   view: View,
   send: Send,
 ): SVGTemplateResult {
+  const width = box.width
   const symbol = row.symbol
   const isRowPicked = symbol !== null && isSelected(view, 'symbol', symbol)
 
@@ -429,8 +423,8 @@ function rowLine(
       ${ruleDot(width - 12, y - 4, row.broken, send)}
       ${
         row.kind === null
-          ? svg`<text class="mark" x=${SIZE.pad} y=${y}>${row.isPublic ? '+' : '−'}</text>
-              <text class="row-text" x=${SIZE.pad + 14} y=${y}>${row.text}</text>`
+          ? svg`<text class="row-text" x=${SIZE.pad} y=${y}>${row.text}</text>
+              ${row.type === '' ? nothing : svg`<text class="row-type" x=${SIZE.pad + box.column + SIZE.typeGap} y=${y}>${row.type}</text>`}`
           : row.kind === 'method'
             ? svg`<text class="row-text method" x=${SIZE.pad + 19} y=${y}>${row.text}</text>`
             : svg`<rect class=${`row-badge kind-${row.kind}`} x=${SIZE.pad - 2} y=${y - 11} width="14" height="14" rx="4" />
@@ -690,13 +684,24 @@ function lock(x: number, y: number, kind: string): SVGTemplateResult {
   return svg`<g class=${kind}><path class="lock-shackle" d=${`M${n(x + 1.5)},${n(y + 4)}v-1.6a2.5,2.5 0 0 1 5,0v1.6`} /><rect class="lock-body" x=${x} y=${y + 4} width="8" height="6" rx="1.4" /></g>`
 }
 
-function guarded(box: Box, node: ModuleNode): SVGTemplateResult {
-  if (node.guard.length === 0) return svg``
-  const right = box.width - SIZE.pad - (node.module.change === null ? 0 : 14)
+function rightOfHead(box: Box, change: Change | null): number {
+  return box.width - SIZE.pad - (change === null ? 0 : 14)
+}
+
+function headRight(box: Box, node: ModuleNode): SVGTemplateResult {
+  const right = rightOfHead(box, node.module.change)
+  const seal = right - box.metaWidth - 16
+  const guard = seal - (node.isSealed ? 6 : -8)
 
   return svg`
-    ${lock(right - 8, 11, 'guard-lock')}
-    <text class="guard" x=${right - 13} y="22" text-anchor="end">${node.guard.join(', ')}</text>
+    <text class="meta" x=${right} y="22" text-anchor="end">${linesOf(node.implementationLines)}${breaksOf(node.breaksInside)}</text>
+    ${node.isSealed ? lock(seal, 11, 'seal') : nothing}
+    ${
+      node.guard.length === 0
+        ? nothing
+        : svg`${lock(guard - 8, 11, 'guard-lock')}
+          <text class="guard" x=${guard - 13} y="22" text-anchor="end">${node.guard.join(', ')}</text>`
+    }
   `
 }
 
@@ -764,20 +769,6 @@ function chips(box: Box): SVGTemplateResult {
       </g>
     `,
   )}`
-}
-
-function implementation(box: Box, node: ModuleNode): SVGTemplateResult {
-  const top =
-    SIZE.head + rowsHeight(box) + tagsHeight(box.tags) + chipsHeight(box.chips)
-  const height = implementationHeight(node.implementationLines)
-  const baseline = top + height - 6
-
-  return svg`
-    <rect class=${classes('implementation', node.implementationLines === 0 && 'empty')} x=${SIZE.pad} y=${top} width=${box.width - SIZE.pad * 2} height=${height} rx="5" />
-    ${node.isSealed ? lock(box.width - SIZE.pad - 14, top + 4, 'seal') : nothing}
-    <text class="foot operations" x=${SIZE.pad + 8} y=${baseline}>${operationsOf(node.operationCount)}${node.breaksInside === 0 ? nothing : svg`<tspan class="broken-inside"> · ${brokenInside(node.breaksInside)}</tspan>`}</text>
-    <text class="implementation-lines" x=${box.width - SIZE.pad - 8} y=${baseline} text-anchor="end">${linesOf(node.implementationLines)}</text>
-  `
 }
 
 interface Point {
