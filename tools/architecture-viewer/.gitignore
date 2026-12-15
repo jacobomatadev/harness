@@ -1,0 +1,7 @@
+node_modules/
+.venv/
+.import_linter_cache/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+__pycache__/

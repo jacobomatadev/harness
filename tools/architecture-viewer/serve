@@ -1,0 +1,8 @@
+#!/bin/sh
+# Serves the architecture viewer of the repository it is called from on the port given, 4410 by default.
+set -eu
+VIEWER_REPOSITORY=$(git rev-parse --show-toplevel)
+export VIEWER_REPOSITORY
+cd "$(dirname "$0")"
+./install
+exec npx vite --port "${1:-4410}" --strictPort

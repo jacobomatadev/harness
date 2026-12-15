@@ -1,0 +1,9 @@
+#!/bin/sh
+# Writes the TypeScript types of the document from its Python models, to the file given or to structure/document.ts.
+set -eu
+cd "$(dirname "$0")"
+types=${1:-structure/document.ts}
+uv run --quiet python -m structure --schema |
+  npx json2ts --bannerComment "" --no-additionalProperties |
+  npx prettier --stdin-filepath structure/document.ts > "$types.new"
+mv "$types.new" "$types"

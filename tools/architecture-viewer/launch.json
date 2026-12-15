@@ -1,0 +1,9 @@
+{
+  "name": "architecture-viewer",
+  "runtimeExecutable": "sh",
+  "runtimeArgs": [
+    "-c",
+    "exec \"$(ls -d \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\"/plugins/cache/*/harness/*/tools/architecture-viewer | sort -V | tail -1)/serve\" 4410"
+  ],
+  "port": 4410
+}
