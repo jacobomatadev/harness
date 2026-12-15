@@ -1,0 +1,11 @@
+// source: {{source}}
+{
+  "extends": [{{tsconfig_base}}"@tsconfig/strictest/tsconfig.json"],
+  "compilerOptions": {
+    "module": "preserve",
+    "target": "esnext",
+    "types": ["node"],
+    "noEmit": true
+  },
+  "include": ["src", "tests"]
+}

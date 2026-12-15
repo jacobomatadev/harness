@@ -1,0 +1,11 @@
+#!/bin/sh
+# source: {{source}}
+set -eu
+cd "$(dirname "$0")"
+uv sync --locked
+uv run ruff format --check
+uv run ruff check
+uv run ast-grep scan --rule no-comments.yml src tests
+uv run mypy
+uv run lint-imports --no-logo
+uv run pytest

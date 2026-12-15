@@ -1,0 +1,67 @@
+# source: {{source}}
+[project]
+name = "{{name}}"
+version = "0"
+requires-python = ">=3.14"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "ast-grep-cli>=0.51.4",
+    "import-linter>=2.17",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    # Docstrings and copyright notices are comments.
+    "D",
+    "CPY",
+    # Conflicts with the formatter.
+    "COM812",
+    # The size limits are two: complexity (C901) and arguments (PLR0913).
+    "PLR0911",
+    "PLR0912",
+    "PLR0915",
+    "PLR0917",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/main.py" = ["TID251"]
+"tests/**" = ["INP001", "PLR2004", "S101"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"os.environ".msg = "Only the composition root (src/main.py) reads the environment: take the value as a parameter."
+"os.getenv".msg = "Only the composition root (src/main.py) reads the environment: take the value as a parameter."
+"unittest.mock".msg = "Mock only what you don't own, at the edge: test through the interface against the real thing."
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+enable_error_code = ["exhaustive-match"]
+
+# A module is a package of src and its __init__.py is its interface: what only the module uses is named with a
+# leading underscore, and nothing outside the module imports it.
+[tool.importlinter]
+root_package = "src"
+
+[[tool.importlinter.contracts]]
+name = "From another module, only its interface is imported"
+type = "private_modules"
+
+# The layers are this program's: list them from the composition root down to the business rules, then uncomment.
+# [[tool.importlinter.contracts]]
+# name = "Dependencies point one way: the composition root, the adapters, the business rules"
+# type = "layers"
+# containers = ["src"]
+# layers = ["main", "...", "..."]
+# exhaustive = true

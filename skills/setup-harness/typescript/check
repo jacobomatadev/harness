@@ -1,0 +1,11 @@
+#!/bin/sh
+# source: {{source}}
+set -eu
+cd "$(dirname "$0")"
+# npm ci always starts over, so it runs only when the lock is newer than what is installed.
+[ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
+npx prettier --check .
+npx eslint --max-warnings 0 src tests
+npx tsc
+npx depcruise src tests
+npm test
