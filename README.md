@@ -6,13 +6,13 @@ A coding harness for Claude Code, installed as a plugin. It gives a session the 
 |---|---|
 | `boy-scout` | Fixes code that breaks the coding standards, with a pin, a rule and a refactor. |
 | `expert-consensus` | Settles a design doubt by what the project's referents agree on, with a grade of consensus. |
-| `setup-harness` | Sets a project up for the harness. Coming soon. |
+| `setup-harness` | Sets a repository up: the coding standards, their cases, the code's instructions and strict checks for each new program. |
 
 ## Architecture viewer
 
 `tools/architecture-viewer` draws the repository it is called from: each program whose imports import-linter or dependency-cruiser check, its modules, interfaces, data model and rules, and what changed against `origin/HEAD`, named by the branch it points to. A program keeps its sources in `src/` and its tests in `tests/`. It needs `uv`, `node` and `npm`, and installs its own dependencies on first run.
 
-To open it in Claude Code's preview, add [`tools/architecture-viewer/launch.json`](tools/architecture-viewer/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the newest viewer the plugin installed when it starts, so it survives plugin updates. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
+To open it in Claude Code's preview, `/setup-harness` adds [`tools/architecture-viewer/launch.json`](tools/architecture-viewer/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the newest viewer the plugin installed when it starts, so it survives plugin updates. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
 
 `tools/architecture-viewer/snapshot --help` prints the drawing for a chat instead.
 
@@ -26,6 +26,10 @@ Matt Pocock's skills, from [mattpocock/skills](https://github.com/mattpocock/ski
 /plugin marketplace add jacobomatadev/harness
 /plugin install harness@harness
 ```
+
+## Set up a project
+
+Run `/setup-harness` in the repository. It copies the coding standards, an empty `CODING_CASES.md` and the code's `CLAUDE.md`, and gives each new Python, TypeScript or Expo program its strict template and a `check`. It never touches an existing program. The copied files are yours to edit; their `source:` line names the harness commit they came from.
 
 ## License
 

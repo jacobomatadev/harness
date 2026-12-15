@@ -1,7 +1,6 @@
 name: check
 on:
   push:
-    branches: [main]
   pull_request:
 jobs:
   validate:
@@ -24,3 +23,12 @@ jobs:
           cache-dependency-path: tools/architecture-viewer/package-lock.json
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: tools/architecture-viewer/check
+  setup-harness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: python3 -m unittest discover --verbose tests

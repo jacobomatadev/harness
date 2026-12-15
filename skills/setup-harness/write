@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPOSITORY = "jacobomatadev/harness"
+SKILL = Path(__file__).resolve().parent
+PLUGIN = SKILL.parents[1]
+VIEWER_LAUNCH = PLUGIN / "tools" / "architecture-viewer" / "launch.json"
+SHARED = ["CODING_STANDARDS.md", "CODING_CASES.md"]
+INSTRUCTIONS = ["CLAUDE.md", "AGENTS.md"]
+TEMPLATE = ".template"
+PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
+EXPO = {
+    "expo_dependencies": '  "dependencies": {\n    "expo": "58.0.26"\n  },',
+    "expo_eslint": '    "eslint-config-expo": "~58.0.4",',
+    "eslint_base_import": "import expo from 'eslint-config-expo/flat.js'",
+    "eslint_base": "  expo,",
+    "tsconfig_base": '"expo/tsconfig.base", ',
+}
+WITHOUT_EXPO = dict.fromkeys(EXPO, "")
+
+
+class Refused(Exception):
+    pass
+
+
+def main() -> None:
+    arguments = parsed()
+    try:
+        setup(arguments)
+    except Refused as refusal:
+        sys.exit(f"setup-harness: {refusal}")
+
+
+def parsed() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="write",
+        description="Write the harness into a repository: the coding standards, their cases and the code's "
+        "instructions in CODE, and a new program for each --python, --typescript or --expo folder, relative to CODE.",
+    )
+    parser.add_argument("code", type=Path)
+    for kind in ["python", "typescript", "expo"]:
+        parser.add_argument(f"--{kind}", action="append", default=[], metavar="FOLDER")
+    return parser.parse_args()
+
+
+def setup(arguments: argparse.Namespace) -> None:
+    code = arguments.code.resolve()
+    programs = [(code / folder, kind) for kind in ["python", "typescript", "expo"] for folder in getattr(arguments, kind)]
+    for folder, _ in programs:
+        if folder.exists() and any(folder.iterdir()):
+            raise Refused(f"{folder} already exists: the harness never touches an existing program.")
+    source = f"{REPOSITORY}@{commit()}"
+    root = Path(git(code, "rev-parse", "--show-toplevel"))
+    for name in SHARED:
+        target = code / name
+        if target.exists():
+            report("kept", target)
+        else:
+            write(target, render(SKILL / name, source=source))
+    instructions(code, source, [folder for folder, _ in programs])
+    for folder, kind in programs:
+        program(folder, kind, source)
+    launch(root)
+    origin_head(root)
+
+
+def commit() -> str:
+    configuration = Path(os.environ.get("CLAUDE_CONFIG_DIR", Path.home() / ".claude"))
+    installed = configuration / "plugins" / "installed_plugins.json"
+    if installed.exists():
+        for installs in json.loads(installed.read_text())["plugins"].values():
+            for each in installs:
+                if Path(each["installPath"]).resolve() == PLUGIN and "gitCommitSha" in each:
+                    return str(each["gitCommitSha"])
+    raise Refused(f"{installed} names no commit for the harness at {PLUGIN}: install it as a Claude Code plugin.")
+
+
+def instructions(code: Path, source: str, programs: list[Path]) -> None:
+    links = [f"[{each}]({each})" for each in (str((folder / "check").relative_to(code)) for folder in programs)]
+    checks = " and ".join([", ".join(links[:-1]), links[-1]] if len(links) > 1 else links)
+    block = render(SKILL / "CLAUDE.md", source=source, checks=checks or "the `check` of each program")
+    existing = [code / name for name in INSTRUCTIONS if (code / name).exists()]
+    if not existing:
+        write(code / "CLAUDE.md", block)
+        (code / "AGENTS.md").symlink_to("CLAUDE.md")
+        report("wrote", code / "AGENTS.md")
+        return
+    target = existing[0].resolve()
+    text = target.read_text()
+    if f"source: {REPOSITORY}@" in text:
+        report("kept", target)
+        return
+    target.write_text(text.rstrip("\n") + "\n\n" + block)
+    report("added the harness to", target)
+
+
+def program(folder: Path, kind: str, source: str) -> None:
+    template = SKILL / ("python" if kind == "python" else "typescript")
+    values = {"source": source, "name": folder.name.lower(), **(EXPO if kind == "expo" else WITHOUT_EXPO)}
+    for each in sorted(path for path in template.rglob("*") if path.is_file()):
+        target = folder / each.relative_to(template)
+        if target.suffix == TEMPLATE:
+            target = target.with_name(re.sub(r"^_", ".", target.stem))
+            write(target, render(each, **values))
+        else:
+            write(target, each.read_text())
+        if os.access(each, os.X_OK):
+            target.chmod(0o755)
+    lock = ["uv", "lock"] if kind == "python" else ["npm", "install", "--package-lock-only", "--no-audit", "--no-fund"]
+    subprocess.run(lock, cwd=folder, check=True)
+
+
+def launch(root: Path) -> None:
+    viewer = json.loads(VIEWER_LAUNCH.read_text())
+    target = root / ".claude" / "launch.json"
+    configurations = json.loads(target.read_text()) if target.exists() else {"version": "0.0.1", "configurations": []}
+    configurations["configurations"] = [
+        each for each in configurations["configurations"] if each.get("name") != viewer["name"]
+    ] + [viewer]
+    write(target, json.dumps(configurations, indent=2) + "\n")
+
+
+def origin_head(root: Path) -> None:
+    if "origin" not in git(root, "remote").split():
+        report("skipped origin/HEAD, there is no origin in", root)
+        return
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", "refs/remotes/origin/HEAD"], cwd=root, capture_output=True).returncode:
+        git(root, "remote", "set-head", "origin", "--auto")
+        report("set origin/HEAD in", root)
+
+
+def render(template: Path, **values: str) -> str:
+    lines = []
+    for line in template.read_text().splitlines(keepends=True):
+        rendered = PLACEHOLDER.sub(lambda match: values[match.group(1)], line)
+        if rendered.strip() or not PLACEHOLDER.fullmatch(line.strip()):
+            lines.append(rendered)
+    return "".join(lines)
+
+
+def write(target: Path, text: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    report("wrote", target)
+
+
+def git(folder: Path, *arguments: str) -> str:
+    return subprocess.run(["git", *arguments], cwd=folder, capture_output=True, text=True, check=True).stdout.strip()
+
+
+def report(what: str, path: Path) -> None:
+    print(f"{what} {path}")
+
+
+if __name__ == "__main__":
+    main()
