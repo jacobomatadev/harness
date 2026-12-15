@@ -18,7 +18,7 @@ To open it in Claude Code's preview, `/setup-harness` adds [`tools/architecture-
 
 ## Requirements
 
-Matt Pocock's skills, from [mattpocock/skills](https://github.com/mattpocock/skills). The harness relies on them and does not bundle them. Install them first and run their `setup-matt-pocock-skills`.
+Matt Pocock's skills, from [mattpocock/skills](https://github.com/mattpocock/skills). The harness relies on them and does not bundle them or declare them as a plugin dependency, so a project that copies them into its own skills doesn't get them twice. Install them first and run their `setup-matt-pocock-skills`: `/setup-harness` refuses a repository without its `docs/agents/`.
 
 ## Install
 
@@ -30,6 +30,10 @@ Matt Pocock's skills, from [mattpocock/skills](https://github.com/mattpocock/ski
 ## Set up a project
 
 Run `/setup-harness` in the repository. It copies the coding standards, an empty `CODING_CASES.md` and the code's `CLAUDE.md`, and gives each new Python, TypeScript or Expo program its strict template and a `check`. It never touches an existing program. The copied files are yours to edit; their `source:` line names the harness commit they came from.
+
+## Releases
+
+Each release bumps `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) and in the plugin's entry of [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json): Claude Code updates an installed plugin only when its version changes.
 
 ## License
 
