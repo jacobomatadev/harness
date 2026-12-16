@@ -58,7 +58,8 @@ export function legend(): TemplateResult {
         </li>
       </ul>
       <p class="hint">
-        Click to read its code; double-click or the chevron to open a module.
+        Click a module to open it and read its code; its chevron or a
+        double-click closes it.
       </p>
     </section>
   `

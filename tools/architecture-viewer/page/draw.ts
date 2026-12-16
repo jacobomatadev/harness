@@ -276,10 +276,11 @@ function moduleLeaf(
       role="button"
       aria-label=${`${node.title}: ${linesOf(node.implementationLines)}`}
       @click=${stop(() => {
-        send({ type: 'select', selection: { kind: 'module', id: node.id } })
-      })}
-      @dblclick=${stop(() => {
-        if (node.isExpandable) send({ type: 'toggle', id: node.id })
+        send(
+          node.isExpandable
+            ? { type: 'open', id: node.id }
+            : { type: 'select', selection: { kind: 'module', id: node.id } },
+        )
       })}
       @keydown=${(event: KeyboardEvent) => {
         if (event.key === 'Enter') send({ type: 'toggle', id: node.id })

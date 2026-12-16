@@ -23,6 +23,7 @@ export interface View {
 
 export type Action =
   | { type: 'toggle'; id: string }
+  | { type: 'open'; id: string }
   | { type: 'select'; selection: Selection | null }
   | { type: 'lens'; lens: Lens; expanded: ReadonlySet<string> }
   | { type: 'hover'; id: string | null }
@@ -40,12 +41,15 @@ export const START: View = {
 
 export function reduce(view: View, action: Action): View {
   switch (action.type) {
-    case 'toggle': {
-      const expanded = new Set(view.expanded)
-      if (!expanded.delete(action.id)) expanded.add(action.id)
-
-      return { ...view, expanded }
-    }
+    case 'toggle':
+      return { ...view, expanded: flipped(view.expanded, action.id) }
+    case 'open':
+      return {
+        ...view,
+        expanded: new Set([...view.expanded, action.id]),
+        selection: { kind: 'module', id: action.id },
+        menu: null,
+      }
     case 'select':
       return { ...view, selection: action.selection, menu: null }
     case 'lens':
@@ -64,6 +68,13 @@ export function reduce(view: View, action: Action): View {
     case 'menu':
       return { ...view, menu: view.menu === action.menu ? null : action.menu }
   }
+}
+
+function flipped(ids: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(ids)
+  if (!next.delete(id)) next.add(id)
+
+  return next
 }
 
 export function isSelected(

@@ -123,7 +123,7 @@ function send(action: Action): void {
 
 async function sent(action: Action): Promise<void> {
   view = reduce(view, action)
-  if (action.type === 'select') active = 0
+  if (action.type === 'select' || action.type === 'open') active = 0
   if (action.type !== 'hover')
     window.history.replaceState(null, '', `#${toHash(view)}`)
   await update()

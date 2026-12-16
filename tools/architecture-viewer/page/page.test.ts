@@ -24,6 +24,7 @@ const measure = (text: string) => text.length * 7
 
 async function drawn(
   view: View,
+  send: (action: Action) => void = () => undefined,
 ): Promise<{ page: SVGSVGElement; placement: Placed }> {
   const scene = sceneOf(code, view)
   const placement = await placed(scene, new ELK(), measure, {
@@ -31,10 +32,7 @@ async function drawn(
     isStacked: false,
   })
   const page = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  render(
-    drawing(placement, view, () => undefined),
-    page,
-  )
+  render(drawing(placement, view, send), page)
 
   return { page, placement }
 }
@@ -101,6 +99,25 @@ describe('the drawn map', () => {
 
     expect(page.querySelectorAll('.implementation')).toHaveLength(0)
     expect(texts(core, '.meta')).toEqual(['6 lines'])
+  })
+
+  it('opens a closed module in one click, and a module with nothing inside shows its code', async () => {
+    const asked: Action[] = []
+    const { page } = await drawn(START, (action) => asked.push(action))
+    const click = (title: string) => {
+      found(
+        [...page.querySelectorAll('.box.module')].find(
+          (each) => each.querySelector('.title')?.textContent === title,
+        ),
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    }
+    click('core')
+    click('api')
+
+    expect(asked).toEqual([
+      { type: 'open', id: 'b:src.core' },
+      { type: 'select', selection: { kind: 'module', id: 'b:src.api' } },
+    ])
   })
 
   it('draws red only the arrow whose import breaks a rule', async () => {

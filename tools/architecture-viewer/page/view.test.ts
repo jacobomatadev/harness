@@ -43,6 +43,13 @@ describe('the view', () => {
     expect(fromHash(`#${toHash(view)}`)).toEqual(view)
   })
 
+  it('opens a module in one click, showing its code beside the map', () => {
+    const view = reduce(START, { type: 'open', id: 'core' })
+
+    expect([...view.expanded]).toEqual(['core'])
+    expect(view.selection).toEqual({ kind: 'module', id: 'core' })
+  })
+
   it('opens the legend or the rules over the map only when asked, and a click on the map closes them', () => {
     const legend = reduce(START, { type: 'menu', menu: 'legend' })
     const selected = reduce(legend, {
