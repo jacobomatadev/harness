@@ -12,7 +12,7 @@ A coding harness for Claude Code, installed as a plugin. It gives a session the 
 
 `tools/architecture-viewer` draws the repository it is called from: each program whose imports import-linter or dependency-cruiser check, its modules, interfaces, data model and rules, and what changed against `origin/HEAD`, named by the branch it points to. A program keeps its sources in `src/` and its tests in `tests/`. It needs `uv`, `node` and `npm`, and installs its own dependencies on first run.
 
-To open it in Claude Code's preview, `/setup-harness` adds [`tools/architecture-viewer/launch.json`](tools/architecture-viewer/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the newest viewer the plugin installed when it starts, so it survives plugin updates. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
+To open it in Claude Code's preview, `/setup-harness` adds [`tools/architecture-viewer/launch.json`](tools/architecture-viewer/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the viewer the plugin installed when it starts, so it follows plugin updates. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
 
 `tools/architecture-viewer/snapshot --help` prints the drawing for a chat instead.
 
@@ -33,7 +33,7 @@ Run `/setup-harness` in the repository. It copies the coding standards, an empty
 
 ## Releases
 
-Each release bumps `version` in [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) and in the plugin's entry of [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json): Claude Code updates an installed plugin only when its version changes.
+Every commit on `main` is a release: neither [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) nor [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) sets a `version`, so Claude Code versions the plugin by its commit. A project gets each release in the background with `"autoUpdate": true` on the `harness` entry of `extraKnownMarketplaces` in its `.claude/settings.json`; `claude plugin marketplace update harness && claude plugin update harness@harness` gets it at once.
 
 ## License
 
