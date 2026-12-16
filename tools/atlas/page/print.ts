@@ -4,6 +4,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { Window } from 'happy-dom'
+import { AvoidLib } from 'libavoid-js'
 import type { Structure } from '../structure/document.ts'
 import type { Font } from './layout.ts'
 import { LENS_NAMES, START, type Lens } from './view.ts'
@@ -48,6 +49,7 @@ if (!isLens(lens))
     `No lens is called ${lens}: there are ${LENS_NAMES.join(', ')}.`,
   )
 
+await AvoidLib.load()
 const stylesheet = readFileSync(path.join(TOOL, 'page/style.css'), 'utf8')
 const window = new Window()
 window.document.head.innerHTML = `<style>${stylesheet}</style>`
