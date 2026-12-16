@@ -2,7 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 import { render } from 'lit-html'
 import { describe, expect, it } from 'vitest'
 import { drawing } from './draw.ts'
-import { inspector } from './inspector.ts'
+import { editor, openingsOf, type Token } from './editor.ts'
 import { placed, rowMiddle, SIZE, type Placed } from './layout.ts'
 import {
   backend,
@@ -12,6 +12,7 @@ import {
   misnamed,
   ported,
   requesting,
+  rule,
   symbol,
   unshaped,
   features,
@@ -122,43 +123,117 @@ describe('the drawn map', () => {
   })
 })
 
-describe('the detail beside it', () => {
-  it('shows a rule as broken, with the imports that break it', () => {
-    const asked: Action[] = []
-    const view = reduce(START, {
-      type: 'select',
-      selection: { kind: 'rule', id: 'b:features' },
+describe('the code beside it', () => {
+  it('opens a symbol at the lines of its definition', () => {
+    const located = new Code({
+      programs: [
+        {
+          ...backend,
+          symbols: [
+            symbol('b:src.core.member:lend', 'function', {
+              source: {
+                path: 'backend/src/core/member.py',
+                line: 7,
+                text: 'def lend(\n    copy,\n): ...',
+              },
+            }),
+          ],
+        },
+      ],
+      base: null,
     })
+
+    expect(
+      openingsOf(located, { kind: 'symbol', id: 'b:src.core.member:lend' }, []),
+    ).toEqual([
+      {
+        path: 'backend/src/core/member.py',
+        lines: [7, 8, 9],
+        symbol: 'lend',
+        find: '',
+      },
+    ])
+  })
+
+  it('opens an arrow to a port where it is plugged in', () => {
+    const arrows = sceneOf(ported, START).arrows
+
+    expect(
+      openingsOf(
+        ported,
+        { kind: 'arrow', id: 'b:src.infra→b:src.api' },
+        arrows,
+      ),
+    ).toEqual([{ path: 'main.py', lines: [3], symbol: '', find: '' }])
+  })
+
+  it('opens a rule in the file it is written in, then each file whose imports break it', () => {
+    const broken = new Code({
+      programs: [
+        {
+          ...backend,
+          rules: [
+            {
+              ...rule('b:features', ['b:src.areas'], false),
+              violations: [
+                [{ path: 'backend/src/api/books.py', line: 4, text: '' }],
+              ],
+            },
+          ],
+        },
+      ],
+      base: null,
+    })
+
+    expect(openingsOf(broken, { kind: 'rule', id: 'b:features' }, [])).toEqual([
+      {
+        path: 'backend/pyproject.toml',
+        lines: [],
+        symbol: 'b:features',
+        find: 'b:features',
+      },
+      { path: 'backend/src/api/books.py', lines: [4], symbol: '', find: '' },
+    ])
+  })
+
+  it('shows the file in a tab under its path, marks the rule where it is named and closes', () => {
+    const closed: string[] = []
+    const token = (content: string): Token[] => [
+      { content, color: '#bbbebf', isItalic: false },
+    ]
     const panel = document.createElement('aside')
     render(
-      inspector(code, view, sceneOf(code, view).arrows, (action) =>
-        asked.push(action),
+      editor(
+        [
+          {
+            path: 'backend/pyproject.toml',
+            lines: [],
+            symbol: 'features',
+            find: 'features',
+          },
+        ],
+        0,
+        () => ({
+          state: 'read',
+          lines: [token('[tool.importlinter]'), token('name = "features"')],
+        }),
+        {
+          activate: () => undefined,
+          close: () => closed.push('closed'),
+        },
       ),
       panel,
     )
 
-    expect(texts(panel, '.verdict')).toEqual(['Broken'])
-    panel.querySelector<HTMLButtonElement>('.link')?.click()
-    expect(asked).toEqual([
-      { type: 'select', selection: { kind: 'module', id: 'b:src.areas' } },
+    expect(texts(panel, '.tab-name')).toEqual(['pyproject.toml'])
+    expect(texts(panel, '.crumb')).toEqual([
+      'backend',
+      'pyproject.toml',
+      'features',
     ])
-  })
-
-  it('tells of an arrow to a port what implements it and where it is plugged in', () => {
-    const view = reduce(START, {
-      type: 'select',
-      selection: { kind: 'arrow', id: 'b:src.infra→b:src.api' },
-    })
-    const panel = document.createElement('aside')
-    render(
-      inspector(ported, view, sceneOf(ported, view).arrows, () => undefined),
-      panel,
-    )
-
-    expect(texts(panel, '.realization')).toEqual([
-      'Store implements check of create_app',
-    ])
-    expect(texts(panel, '.import .where')).toEqual(['main.py:3'])
+    expect(texts(panel, '.code-line.marked .line-number')).toEqual(['2'])
+    panel.querySelector<HTMLButtonElement>('.tab-close')?.click()
+    expect(closed).toEqual(['closed'])
   })
 })
 

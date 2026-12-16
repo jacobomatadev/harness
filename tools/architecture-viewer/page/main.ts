@@ -5,8 +5,10 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 import { html, nothing, render, type TemplateResult } from 'lit-html'
 import type { Structure } from '../structure/document.ts'
 import { canvasClassOf, drawing } from './draw.ts'
-import { inspector } from './inspector.ts'
+import { editor, languageOf, openingsOf, type File } from './editor.ts'
+import { tokensOf } from './highlight.ts'
 import { loudArea, placed, type Font, type Placed } from './layout.ts'
+import { legend, rules } from './menus.ts'
 import {
   childrenOf,
   Code,
@@ -42,6 +44,10 @@ let laidFor = ''
 let zoomer: ZoomBehavior<SVGSVGElement, unknown> | null = null
 let isMoving = false
 let readAt: Date | null = null
+const files = new Map<string, File>()
+let active = 0
+let shownAt = ''
+let editorWidth: number | null = null
 const NARROW = 1000
 const TIME = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
@@ -80,6 +86,7 @@ function styleOf(font: Font): { font: string; letterSpacing: string } {
 
 async function read(): Promise<void> {
   reading = reading.state === 'read' ? reading : { state: 'reading' }
+  files.clear()
   paint()
   const response = await fetch(`/structure.json${window.location.search}`)
   const body = await response.text()
@@ -116,6 +123,7 @@ function send(action: Action): void {
 
 async function sent(action: Action): Promise<void> {
   view = reduce(view, action)
+  if (action.type === 'select') active = 0
   if (action.type !== 'hover')
     window.history.replaceState(null, '', `#${toHash(view)}`)
   await update()
@@ -286,12 +294,13 @@ function paint(): void {
   render(
     html`
       <header class="bar">
-        ${identity(code, changes)} ${lenses(changes)} ${tools(code)}
+        ${identity(code, changes)} ${lenses()} ${tools(code, changes)}
       </header>
-      <main class="stage">${stage()} ${aside(code)}</main>
+      <main class="stage">${stage()} ${panel(code)} ${menu(code)}</main>
     `,
     document.body,
   )
+  reveal()
 }
 
 function identity(code: Code | null, changes: number): TemplateResult {
@@ -313,7 +322,7 @@ function identity(code: Code | null, changes: number): TemplateResult {
   </div>`
 }
 
-function lenses(changes: number): TemplateResult {
+function lenses(): TemplateResult {
   const isFiltered = view.lens === 'changes'
 
   return html`<nav class="lenses" aria-label="Lenses">
@@ -329,33 +338,36 @@ function lenses(changes: number): TemplateResult {
           ${LENS_TITLES[lens]}
         </button>`,
     )}
-    ${
-      changes === 0
-        ? nothing
-        : html`<button
-            class=${`only-changes ${isFiltered ? 'on' : ''}`}
-            aria-pressed=${isFiltered}
-            title="Only what changes, on the map"
-            @click=${() => {
-              lensOf(isFiltered ? 'map' : 'changes')
-            }}
-          >
-            <span class="count">${changes}</span>${LENS_TITLES.changes}
-          </button>`
-    }
   </nav>`
 }
 
-function tools(code: Code | null): TemplateResult {
+function onlyChanges(changes: number): TemplateResult | typeof nothing {
+  const isFiltered = view.lens === 'changes'
+
+  return changes === 0
+    ? nothing
+    : html`<button
+        class=${`only-changes ${isFiltered ? 'on' : ''}`}
+        aria-pressed=${isFiltered}
+        title="Only what changes, on the map"
+        @click=${() => {
+          lensOf(isFiltered ? 'map' : 'changes')
+        }}
+      >
+        <span class="count">${changes}</span>${LENS_TITLES.changes}
+      </button>`
+}
+
+function tools(code: Code | null, changes: number): TemplateResult {
   const isReading = reading.state === 'reading'
 
   return html`<div class="tools">
-    ${code === null ? nothing : rulesChip(code)}
+    ${onlyChanges(changes)} ${code === null ? nothing : rulesChip(code)}
     <button
-      class=${`round ${view.aside === 'legend' ? 'on' : ''}`}
+      class=${`round ${view.menu === 'legend' ? 'on' : ''}`}
       title="How to read it"
       @click=${() => {
-        send({ type: 'aside', aside: 'legend' })
+        send({ type: 'menu', menu: 'legend' })
       }}
     >
       ?
@@ -392,9 +404,9 @@ function expandAll(code: Code): TemplateResult {
 
 function rulesChip(code: Code): TemplateResult {
   return html`<button
-    class=${`rules-chip ${code.rules.every((rule) => rule.is_kept) ? 'kept' : 'broken'} ${view.aside === 'rules' ? 'on' : ''}`}
+    class=${`rules-chip ${code.rules.every((rule) => rule.is_kept) ? 'kept' : 'broken'} ${view.menu === 'rules' ? 'on' : ''}`}
     @click=${() => {
-      send({ type: 'aside', aside: 'rules' })
+      send({ type: 'menu', menu: 'rules' })
     }}
   >
     ${rulesOf(code.rules)}
@@ -430,14 +442,105 @@ function stage(): TemplateResult {
   </div>`
 }
 
-function aside(code: Code | null): TemplateResult | typeof nothing {
-  return code === null ||
-    scene === null ||
-    (view.selection === null && view.aside === null)
+function panel(code: Code | null): TemplateResult | typeof nothing {
+  const opened =
+    code === null || scene === null || view.selection === null
+      ? []
+      : openingsOf(code, view.selection, scene.arrows)
+
+  return opened.length === 0
     ? nothing
-    : html`<aside class="inspector">
-        ${inspector(code, view, scene.arrows, send)}
+    : html`<aside
+        class="editor-panel"
+        style=${editorWidth === null ? '' : `width: ${String(editorWidth)}px`}
+      >
+        <div class="sash" @pointerdown=${resize}></div>
+        ${editor(opened, active, fileOf, {
+          activate: (index) => {
+            active = index
+            paint()
+          },
+          close: () => {
+            send({ type: 'select', selection: null })
+          },
+        })}
       </aside>`
+}
+
+function fileOf(path: string): File {
+  const known = files.get(path)
+  if (known !== undefined) return known
+  const asked: File = { state: 'reading' }
+  files.set(path, asked)
+  void load(path)
+
+  return asked
+}
+
+async function load(path: string): Promise<void> {
+  const asked = new URLSearchParams({ path })
+  const head = new URLSearchParams(window.location.search).get('head')
+  if (head !== null) asked.set('head', head)
+  try {
+    const response = await fetch(`/file?${asked.toString()}`)
+    const text = await response.text()
+    files.set(
+      path,
+      response.ok
+        ? { state: 'read', lines: await tokensOf(text, languageOf(path)) }
+        : { state: 'failed', reason: text },
+    )
+  } catch (error) {
+    files.set(path, { state: 'failed', reason: String(error) })
+  }
+  paint()
+}
+
+function reveal(): void {
+  const code = document.querySelector<HTMLElement>(
+    '.editor .code:has(.code-line)',
+  )
+  const key = `${toHash(view)} ${String(active)}`
+  if (code === null || key === shownAt) return
+  shownAt = key
+  const marked = code.querySelector<HTMLElement>('.code-line.marked')
+  code.scrollTop =
+    marked === null ? 0 : marked.offsetTop - code.clientHeight / 3
+}
+
+function resize(event: PointerEvent): void {
+  const sash = event.currentTarget
+  const aside = document.querySelector<HTMLElement>('.editor-panel')
+  if (!(sash instanceof HTMLElement) || aside === null) return
+  sash.setPointerCapture(event.pointerId)
+  const move = (moved: PointerEvent): void => {
+    editorWidth = Math.max(
+      280,
+      Math.min(window.innerWidth - 160, window.innerWidth - moved.clientX),
+    )
+    aside.style.width = `${String(editorWidth)}px`
+  }
+  sash.addEventListener('pointermove', move)
+  sash.addEventListener(
+    'pointerup',
+    () => {
+      sash.removeEventListener('pointermove', move)
+    },
+    { once: true },
+  )
+}
+
+function menu(code: Code | null): TemplateResult | typeof nothing {
+  switch (view.menu) {
+    case null:
+      return nothing
+    case 'legend':
+      return html`<div class="menu">${legend()}</div>`
+    case 'rules':
+      return code === null
+        ? nothing
+        : html`<div class="menu">${rules(code, send)}</div>`
+  }
 }
 
 function start(): void {
@@ -457,13 +560,14 @@ function start(): void {
   window.addEventListener('hashchange', () => {
     if (window.location.hash.slice(1) === toHash(view)) return
     view = fromHash(window.location.hash)
+    active = 0
     void update()
   })
   document.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return
     if (event.key === 'Escape') {
       const last = [...view.expanded].at(-1)
-      if (view.aside !== null) send({ type: 'aside', aside: view.aside })
+      if (view.menu !== null) send({ type: 'menu', menu: view.menu })
       else if (view.selection === null && last !== undefined)
         send({ type: 'toggle', id: last })
       else send({ type: 'select', selection: null })

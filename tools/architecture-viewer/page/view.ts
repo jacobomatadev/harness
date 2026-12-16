@@ -11,14 +11,14 @@ export interface Selection {
   id: string
 }
 
-export type Aside = 'legend' | 'rules'
+export type Menu = 'legend' | 'rules'
 
 export interface View {
   lens: Lens
   expanded: ReadonlySet<string>
   selection: Selection | null
   hovered: string | null
-  aside: Aside | null
+  menu: Menu | null
 }
 
 export type Action =
@@ -28,14 +28,14 @@ export type Action =
   | { type: 'hover'; id: string | null }
   | { type: 'reveal'; ids: readonly string[] }
   | { type: 'collapse' }
-  | { type: 'aside'; aside: Aside }
+  | { type: 'menu'; menu: Menu }
 
 export const START: View = {
   lens: 'map',
   expanded: new Set(),
   selection: null,
   hovered: null,
-  aside: null,
+  menu: null,
 }
 
 export function reduce(view: View, action: Action): View {
@@ -47,7 +47,7 @@ export function reduce(view: View, action: Action): View {
       return { ...view, expanded }
     }
     case 'select':
-      return { ...view, selection: action.selection, aside: null }
+      return { ...view, selection: action.selection, menu: null }
     case 'lens':
       return {
         ...view,
@@ -61,12 +61,8 @@ export function reduce(view: View, action: Action): View {
       return { ...view, expanded: new Set([...view.expanded, ...action.ids]) }
     case 'collapse':
       return { ...view, expanded: new Set() }
-    case 'aside':
-      return {
-        ...view,
-        aside: view.aside === action.aside ? null : action.aside,
-        selection: null,
-      }
+    case 'menu':
+      return { ...view, menu: view.menu === action.menu ? null : action.menu }
   }
 }
 

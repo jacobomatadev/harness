@@ -25,7 +25,7 @@ SKIPPED = frozenset({"node_modules"})
 def programs_in(
     root: Path, files: Iterable[str], text: Callable[[str], str], without: str
 ) -> list[tuple[Identity, Reader]]:
-    found: dict[str, Reader] = {}
+    found: dict[str, tuple[Reader, str]] = {}
     for file in files:
         folder, _, name = file.rpartition("/")
         for rules, reader in RULES_OF:
@@ -34,10 +34,13 @@ def programs_in(
                 and folder not in ("", without)
                 and (reader is not python.read or PYTHON_RULES in text(file))
             ):
-                found[folder] = reader
+                found[folder] = (reader, file)
     return [
-        (Identity(id=folder, name=Path(folder).name, path=folder), found[folder])
-        for folder in sorted(found)
+        (
+            Identity(id=folder, name=Path(folder).name, path=folder, rules_file=file),
+            reader,
+        )
+        for folder, (reader, file) in sorted(found.items())
         if (root / folder).is_dir()
     ]
 

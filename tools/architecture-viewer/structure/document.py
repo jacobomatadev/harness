@@ -20,6 +20,7 @@ class Module(_Written):
     parent: str | None
     kind: ModuleKind
     path: str
+    file: str = ""
     level: int | None = None
     interface: list[str] = []
     change: Change | None = None
@@ -122,6 +123,7 @@ class Identity(_Written):
     id: str
     name: str
     path: str
+    rules_file: str
 
 
 class Program(Identity):

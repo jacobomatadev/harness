@@ -1,10 +1,4 @@
-import type {
-  Change,
-  Module,
-  Relation,
-  Rule,
-  Symbol,
-} from '../structure/document.ts'
+import type { Change, Rule, Symbol } from '../structure/document.ts'
 import type { Lens } from './view.ts'
 
 export const LENS_TITLES: Readonly<Record<Lens, string>> = {
@@ -33,25 +27,10 @@ export const KINDS: Readonly<Record<Symbol['kind'], string>> = {
   constant: 'constant',
 }
 
-export const MODULE_KINDS: Readonly<Record<Module['kind'], string>> = {
-  package: 'package',
-  file: 'file',
-  library: 'library',
-}
-
 export const CHANGES: Readonly<Record<Change, string>> = {
   added: 'added',
   removed: 'removed',
   changed: 'changed',
-}
-
-export const RELATIONS: Readonly<
-  Record<Relation['kind'], readonly [string, string]>
-> = {
-  composition: ['contains', 'contained by'],
-  association: ['uses the value of', 'used as a value by'],
-  inheritance: ['inherits from', 'inherited by'],
-  realization: ['implements', 'implemented by'],
 }
 
 export const UP = '↑ up'

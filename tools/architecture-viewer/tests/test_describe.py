@@ -187,6 +187,32 @@ def test_an_app_folder_offers_what_its_index_exports(described: Structure) -> No
     ]
 
 
+def test_a_module_names_the_file_to_read_and_a_program_the_file_of_its_rules(
+    described: Structure,
+) -> None:
+    files = {
+        module.id: module.file
+        for identity in ("backend", "app")
+        for module in program(described, identity).modules
+    }
+
+    assert (
+        files["backend:src.core"],
+        files["backend:src.core.member"],
+        files["app:src/feature"],
+        files["app:src/feature/widget"],
+        program(described, "backend").rules_file,
+        program(described, "app").rules_file,
+    ) == (
+        "backend/src/core/__init__.py",
+        "backend/src/core/member.py",
+        "app/src/feature/index.ts",
+        "app/src/feature/widget.ts",
+        "backend/pyproject.toml",
+        "app/.dependency-cruiser.cjs",
+    )
+
+
 def test_an_app_import_that_breaks_a_rule_names_it(described: Structure) -> None:
     app = program(described, "app")
 
