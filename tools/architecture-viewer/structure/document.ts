@@ -19,6 +19,7 @@ export interface Program {
   id: string
   name: string
   path: string
+  rules_file: string
   modules: Module[]
   symbols: Symbol[]
   dependencies: Dependency[]
@@ -35,6 +36,7 @@ export interface Module {
   parent: string | null
   kind: ModuleKind
   path: string
+  file: string
   level: number | null
   interface: string[]
   change: Change | null

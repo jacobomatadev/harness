@@ -43,18 +43,42 @@ describe('the view', () => {
     expect(fromHash(`#${toHash(view)}`)).toEqual(view)
   })
 
-  it('opens the legend or the rules beside the map only when asked, and a selection takes their place', () => {
-    const legend = reduce(START, { type: 'aside', aside: 'legend' })
+  it('opens a module in one click, and shows its code only on a second', () => {
+    const opened = reduce(START, { type: 'open', id: 'core' })
+    const read = reduce(opened, { type: 'read', selection: null })
+    const next = reduce(read, {
+      type: 'select',
+      selection: { kind: 'module', id: 'api' },
+    })
+
+    expect([...opened.expanded]).toEqual(['core'])
+    expect([opened.isReading, read.isReading, next.isReading]).toEqual([
+      false,
+      true,
+      true,
+    ])
+    expect(read.selection).toEqual({ kind: 'module', id: 'core' })
+    expect(fromHash(`#${toHash(next)}`)).toEqual({ ...next, isReading: false })
+    expect(reduce(next, { type: 'select', selection: null }).isReading).toBe(
+      false,
+    )
+  })
+
+  it('opens the legend or the rules over the map only when asked, and a click on the map closes them', () => {
+    const legend = reduce(START, { type: 'menu', menu: 'legend' })
     const selected = reduce(legend, {
       type: 'select',
       selection: { kind: 'module', id: 'core' },
     })
 
-    expect([START.aside, legend.aside, selected.aside]).toEqual([
+    expect([START.menu, legend.menu, selected.menu]).toEqual([
       null,
       'legend',
       null,
     ])
-    expect(reduce(legend, { type: 'aside', aside: 'legend' }).aside).toBeNull()
+    expect(reduce(legend, { type: 'menu', menu: 'legend' }).menu).toBeNull()
+    expect(reduce(selected, { type: 'menu', menu: 'rules' }).selection).toEqual(
+      { kind: 'module', id: 'core' },
+    )
   })
 })

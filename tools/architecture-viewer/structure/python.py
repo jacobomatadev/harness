@@ -210,6 +210,7 @@ class _Code:
                 path=self._folder(module)
                 if module.is_init_module
                 else self._file(module),
+                file=self._file(module),
                 level=levels.get(module.path),
                 interface=[self._symbol_id(each) for each in _interface(module)],
             )

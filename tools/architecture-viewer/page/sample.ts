@@ -22,6 +22,7 @@ export function module(
     parent,
     kind: 'package',
     path: '',
+    file: '',
     level: null,
     interface: [],
     change: null,
@@ -111,7 +112,7 @@ function realization(
   }
 }
 
-function rule(id: string, modules: string[], isKept = true): Rule {
+export function rule(id: string, modules: string[], isKept = true): Rule {
   return {
     id,
     name: id,
@@ -130,6 +131,7 @@ export const backend: Program = {
   id: 'backend',
   name: 'Backend',
   path: 'backend',
+  rules_file: 'backend/pyproject.toml',
   modules: [
     module('b:src', null),
     module('b:src.api', 'b:src', { level: 0 }),
@@ -178,6 +180,7 @@ export const app: Program = {
   id: 'app',
   name: 'App',
   path: 'frontend/app',
+  rules_file: 'frontend/app/.dependency-cruiser.cjs',
   modules: [module('a:src', null), module('a:src/catalog', 'a:src')],
   symbols: [],
   dependencies: [],
@@ -322,6 +325,7 @@ const layered: Program = {
   id: 'backend',
   name: 'Backend',
   path: 'backend',
+  rules_file: 'backend/pyproject.toml',
   modules: [
     module('b:src', null),
     module('b:src.core', 'b:src', { level: 0 }),

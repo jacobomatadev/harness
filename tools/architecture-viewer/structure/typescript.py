@@ -8,7 +8,15 @@ READER = Path(__file__).resolve().parent / "typescript.mts"
 
 def read(folder: Path, identity: Identity) -> Program:
     run = subprocess.run(
-        ["node", str(READER), str(folder), identity.id, identity.name, identity.path],
+        [
+            "node",
+            str(READER),
+            str(folder),
+            identity.id,
+            identity.name,
+            identity.path,
+            identity.rules_file,
+        ],
         check=True,
         stdout=subprocess.PIPE,
     )

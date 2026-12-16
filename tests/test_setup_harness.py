@@ -70,9 +70,7 @@ def work(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
 
 @pytest.fixture(scope="module")
 def plugin(work: Path) -> Plugin:
-    version = json.loads((HARNESS / ".claude-plugin" / "plugin.json").read_text())[
-        "version"
-    ]
+    version = COMMIT[:12]
     folder = work / "cache" / "harness" / "harness" / version
     shutil.copytree(HARNESS / "skills", folder / "skills")
     shutil.copytree(HARNESS / ".claude-plugin", folder / ".claude-plugin")

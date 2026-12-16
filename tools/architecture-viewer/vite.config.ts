@@ -1,4 +1,7 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { promisify } from 'node:util'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
@@ -46,8 +49,73 @@ function structure(): Plugin {
   }
 }
 
+function files(): Plugin {
+  return {
+    name: 'files',
+    configureServer(server) {
+      server.middlewares.use('/file', (request, response) => {
+        const asked = new URL(request.url ?? '', 'http://localhost')
+          .searchParams
+        response.setHeader('content-type', 'text/plain; charset=utf-8')
+        fileOf(asked.get('path') ?? '', asked.get('head')).then(
+          (text) => {
+            response.end(text)
+          },
+          (error: unknown) => {
+            response.statusCode = 404
+            response.end(error instanceof Error ? error.message : String(error))
+          },
+        )
+      })
+    },
+  }
+}
+
+async function fileOf(file: string, head: string | null): Promise<string> {
+  if (
+    file === '' ||
+    file.startsWith('/') ||
+    path.posix.normalize(file) !== file ||
+    file.startsWith('../')
+  )
+    throw new Error(`${file} is not a file of the repository`)
+  const top =
+    REPOSITORY ?? (await git(TOOL, 'rev-parse', '--show-toplevel')).trim()
+  if (head !== null) {
+    if (head.startsWith('-')) throw new Error(`${head} is not a revision`)
+    return git(top, 'show', `${head}:${file}`)
+  }
+  const listed = await git(
+    top,
+    'ls-files',
+    '-z',
+    '--cached',
+    '--others',
+    '--exclude-standard',
+    '--',
+    file,
+  )
+  if (!listed.split('\0').includes(file))
+    throw new Error(`${file} is not a file of the repository`)
+
+  return readFile(path.join(top, file), 'utf8')
+}
+
+async function git(folder: string, ...command: string[]): Promise<string> {
+  const { stdout } = await promisify(execFile)(
+    'git',
+    ['-C', folder, ...command],
+    {
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  )
+
+  return stdout
+}
+
 export default defineConfig({
   root: 'page',
-  plugins: [structure()],
+  plugins: [structure(), files()],
   test: { environment: 'happy-dom', setupFiles: ['avoid.setup.ts'] },
 })

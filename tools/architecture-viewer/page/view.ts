@@ -11,49 +11,55 @@ export interface Selection {
   id: string
 }
 
-export type Aside = 'legend' | 'rules'
+export type Menu = 'legend' | 'rules'
 
 export interface View {
   lens: Lens
   expanded: ReadonlySet<string>
   selection: Selection | null
+  isReading: boolean
   hovered: string | null
-  aside: Aside | null
+  menu: Menu | null
 }
 
 export type Action =
   | { type: 'toggle'; id: string }
+  | { type: 'open'; id: string }
   | { type: 'select'; selection: Selection | null }
+  | { type: 'read'; selection: Selection | null }
   | { type: 'lens'; lens: Lens; expanded: ReadonlySet<string> }
   | { type: 'hover'; id: string | null }
   | { type: 'reveal'; ids: readonly string[] }
   | { type: 'collapse' }
-  | { type: 'aside'; aside: Aside }
+  | { type: 'menu'; menu: Menu }
 
 export const START: View = {
   lens: 'map',
   expanded: new Set(),
   selection: null,
+  isReading: false,
   hovered: null,
-  aside: null,
+  menu: null,
 }
 
 export function reduce(view: View, action: Action): View {
   switch (action.type) {
-    case 'toggle': {
-      const expanded = new Set(view.expanded)
-      if (!expanded.delete(action.id)) expanded.add(action.id)
-
-      return { ...view, expanded }
-    }
+    case 'toggle':
+      return { ...view, expanded: flipped(view.expanded, action.id) }
+    case 'open':
+      return {
+        ...picked(view, { kind: 'module', id: action.id }, view.isReading),
+        expanded: new Set([...view.expanded, action.id]),
+      }
     case 'select':
-      return { ...view, selection: action.selection, aside: null }
+      return picked(view, action.selection, view.isReading)
+    case 'read':
+      return read(view, action.selection)
     case 'lens':
       return {
-        ...view,
+        ...picked(view, null, false),
         lens: action.lens,
         expanded: action.expanded,
-        selection: null,
       }
     case 'hover':
       return { ...view, hovered: action.id }
@@ -61,13 +67,37 @@ export function reduce(view: View, action: Action): View {
       return { ...view, expanded: new Set([...view.expanded, ...action.ids]) }
     case 'collapse':
       return { ...view, expanded: new Set() }
-    case 'aside':
-      return {
-        ...view,
-        aside: view.aside === action.aside ? null : action.aside,
-        selection: null,
-      }
+    case 'menu':
+      return { ...view, menu: switched(view.menu, action.menu) }
   }
+}
+
+function picked(
+  view: View,
+  selection: Selection | null,
+  isReading: boolean,
+): View {
+  return {
+    ...view,
+    selection,
+    isReading: isReading && selection !== null,
+    menu: null,
+  }
+}
+
+function read(view: View, selection: Selection | null): View {
+  return picked(view, selection ?? view.selection, true)
+}
+
+function switched(open: Menu | null, asked: Menu): Menu | null {
+  return open === asked ? null : asked
+}
+
+function flipped(ids: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(ids)
+  if (!next.delete(id)) next.add(id)
+
+  return next
 }
 
 export function isSelected(
@@ -96,11 +126,11 @@ export function fromHash(hash: string): View {
   const open = parameters.get('open')
   const kind = SELECTABLE.find((each) => parameters.has(each))
   const id = kind === undefined ? null : parameters.get(kind)
+  const selection = kind === undefined || id === null ? null : { kind, id }
 
   return {
-    ...START,
+    ...picked(START, selection, false),
     lens,
     expanded: new Set(open === null || open === '' ? [] : open.split(',')),
-    selection: kind === undefined || id === null ? null : { kind, id },
   }
 }

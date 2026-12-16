@@ -28,7 +28,7 @@ const INDEX = /^index\.[mc]?[jt]sx?$/
 const LIBRARY = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//
 const HTTP_METHODS = new Set(['get', 'post', 'put', 'patch', 'delete'])
 
-type Identity = Pick<Program, 'id' | 'name' | 'path'>
+type Identity = Pick<Program, 'id' | 'name' | 'path' | 'rules_file'>
 
 interface Located {
   file: string
@@ -70,6 +70,7 @@ export function read(folder: string, identity: Identity): Program {
     id: identity.id,
     name: identity.name,
     path: identity.path,
+    rules_file: identity.rules_file,
     modules: code.modules(libraries(cruised)),
     symbols: code.symbols(),
     dependencies: code.dependencies(cruised),
@@ -172,6 +173,7 @@ class Code {
       parent: folder === SOURCES ? null : this.idOf(folderOf(folder)),
       kind: 'package',
       path: `${this.#identity.path}/${folder}`,
+      file: this.#fileOf(indexOf.get(folder)),
       level: null,
       interface: this.#interface(indexOf.get(folder)),
       change: null,
@@ -184,6 +186,7 @@ class Code {
         parent: this.idOf(folderOf(file)),
         kind: 'file',
         path: `${this.#identity.path}/${file}`,
+        file: this.#fileOf(file),
         level: null,
         interface: this.#interface(file),
         change: null,
@@ -194,6 +197,7 @@ class Code {
       parent: null,
       kind: 'library',
       path: '',
+      file: '',
       level: null,
       interface: [],
       change: null,
@@ -609,6 +613,10 @@ class Code {
     }
 
     return source
+  }
+
+  #fileOf(file: string | undefined): string {
+    return file === undefined ? '' : `${this.#identity.path}/${file}`
   }
 
   #interface(file: string | undefined): string[] {
@@ -1045,17 +1053,22 @@ function oneLine(text: string): string {
 }
 
 if (import.meta.main) {
-  const [folder, id, name, where] = process.argv.slice(2)
+  const [folder, id, name, where, rules] = process.argv.slice(2)
   if (
     folder === undefined ||
     id === undefined ||
     name === undefined ||
-    where === undefined
+    where === undefined ||
+    rules === undefined
   ) {
-    throw new Error('Usage: typescript.mts <folder> <id> <name> <path>')
+    throw new Error(
+      'Usage: typescript.mts <folder> <id> <name> <path> <rules file>',
+    )
   }
   process.stdout.write(
-    JSON.stringify(read(path.resolve(folder), { id, name, path: where })),
+    JSON.stringify(
+      read(path.resolve(folder), { id, name, path: where, rules_file: rules }),
+    ),
   )
 }
 

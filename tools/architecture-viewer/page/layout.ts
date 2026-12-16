@@ -172,7 +172,7 @@ export async function placed(
   const boxes = shifted.flatMap((part) => part.boxes)
   const requests = requestLines(scene.arrows, shifted, isStacked)
   const drafted = [...shifted.flatMap((part) => part.drafts), ...requests]
-  const routes = await routed(boxes.filter(isObstacle), drafted)
+  const routes = await routedApart(boxes, drafted)
 
   return {
     boxes,
@@ -188,10 +188,67 @@ export async function placed(
   }
 }
 
-function isObstacle(box: Box): boolean {
+async function routedApart(
+  boxes: readonly Box[],
+  lines: readonly Line[],
+): Promise<Map<string, Point[]>> {
+  const groups = Map.groupBy(lines, (line) =>
+    openAround(boxes, line)
+      .map((box) => box.node.id)
+      .join(' '),
+  )
+  const routes = await Promise.all(
+    [...groups.values()].map((group) => {
+      const around = openAround(boxes, group[0])
+
+      return routed(
+        outermost(
+          boxes.filter(
+            (box) => box.node.kind !== 'program' && !around.includes(box),
+          ),
+        ),
+        group,
+      )
+    }),
+  )
+
+  return new Map(routes.flatMap((each) => [...each]))
+}
+
+function outermost(boxes: readonly Box[]): Box[] {
+  return boxes.filter(
+    (box) => !boxes.some((other) => other !== box && encloses(other, box)),
+  )
+}
+
+function encloses(outer: Box, inner: Box): boolean {
   return (
-    box.node.kind !== 'program' &&
-    !(box.node.kind === 'module' && box.node.isExpanded)
+    inner.x >= outer.x &&
+    inner.y >= outer.y &&
+    inner.x + inner.width <= outer.x + outer.width &&
+    inner.y + inner.height <= outer.y + outer.height
+  )
+}
+
+function openAround(boxes: readonly Box[], line: Line | undefined): Box[] {
+  const ends = [line?.points[0], line?.points.at(-1)]
+
+  return boxes.filter(
+    (box) =>
+      isOpen(box) && ends.some((end) => end !== undefined && holds(box, end)),
+  )
+}
+
+function isOpen(box: Box): boolean {
+  return box.node.kind === 'module' && box.node.isExpanded
+}
+
+function holds(box: Box, point: Point): boolean {
+  return (
+    point.x >= box.x &&
+    point.x <= box.x + box.width &&
+    point.y >= box.y &&
+    point.y <= box.y + box.height
   )
 }
 
