@@ -20,11 +20,16 @@ def viewer(config: Path, version: str) -> Path:
     return serve
 
 
-def served(config: Path, project: Path) -> subprocess.CompletedProcess[str]:
+def served(
+    config: Path, project: Path, port: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
+    environment = {key: value for key, value in os.environ.items() if key != "PORT"} | (
+        port or {}
+    )
     return subprocess.run(
         [LAUNCH["runtimeExecutable"], *LAUNCH["runtimeArgs"]],
         cwd=project,
-        env={**os.environ, "CLAUDE_CONFIG_DIR": str(config)},
+        env={**environment, "CLAUDE_CONFIG_DIR": str(config)},
         check=False,
         capture_output=True,
         text=True,
@@ -65,6 +70,25 @@ def test_it_serves_the_viewer_updated_last_whatever_its_scope(tmp_path: Path) ->
     assert serving("own, old", "user, new") == f"{new} {LAUNCH['port']}\n"
     assert serving("other, new", "own, old") == f"{new} {LAUNCH['port']}\n"
     assert LAUNCH["name"] == "atlas"
+
+
+def test_it_serves_on_the_port_the_preview_assigns(tmp_path: Path) -> None:
+    serve = viewer(tmp_path, "0a1b2c3d4e5f")
+    installed = tmp_path / "plugins/installed_plugins.json"
+    installed.write_text(
+        json.dumps(
+            {
+                "version": 2,
+                "plugins": {
+                    "harness@harness": [
+                        {"scope": "user", "installPath": str(serve.parents[2])}
+                    ]
+                },
+            }
+        )
+    )
+
+    assert served(tmp_path, tmp_path, {"PORT": "4413"}).stdout == f"{serve} 4413\n"
 
 
 def test_without_the_plugin_it_says_how_to_install_it(tmp_path: Path) -> None:
