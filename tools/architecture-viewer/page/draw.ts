@@ -516,11 +516,25 @@ function toSpine(points: readonly Point[], marks: Marks): Point[] {
   if (marks.top === null)
     return [...points.slice(0, -1), { x: spineOf(marks), y: end.y }]
   const above = marks.top - SPINE
+  const spine = spineOf(marks)
+  const turn = points.at(-2)
+  const before = points.at(-3)
+  if (
+    turn !== undefined &&
+    before !== undefined &&
+    Math.abs(before.y - turn.y) < 0.5 &&
+    turn.y <= above
+  )
+    return [
+      ...points.slice(0, -2),
+      { x: spine, y: turn.y },
+      { x: spine, y: above },
+    ]
 
   return [
     ...points.slice(0, -1),
     { x: end.x, y: above },
-    { x: spineOf(marks), y: above },
+    { x: spine, y: above },
   ]
 }
 

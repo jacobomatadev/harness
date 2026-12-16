@@ -741,6 +741,11 @@ describe('every arrow drawn', () => {
   const views: [string, Code, View][] = [
     ['the map', code, START],
     ['a request past a neighbour', requesting, START],
+    [
+      'a request past opened neighbours',
+      requesting,
+      { ...START, expanded: new Set(['b:src.core', 'b:src.areas']) },
+    ],
     ['an opened module', code, { ...START, expanded: new Set(['b:src.core']) }],
     [
       'the data model',
@@ -765,31 +770,8 @@ describe('every arrow drawn', () => {
           isStacked: false,
         },
       )
-      const obstacles = placement.boxes.filter(
-        ({ node }) =>
-          node.kind !== 'program' &&
-          !(node.kind === 'module' && node.isExpanded),
-      )
-      const segments = placement.lines.flatMap((line) =>
-        line.points.slice(1).map((end, index) => ({
-          line,
-          start: line.points[index] ?? end,
-          end,
-        })),
-      )
-      const crossing = segments.flatMap(({ line, start, end }) =>
-        obstacles
-          .filter(
-            (box) =>
-              box.node.id !== line.arrow.from &&
-              box.node.id !== line.arrow.to &&
-              Math.max(start.x, end.x) > box.x &&
-              Math.min(start.x, end.x) < box.x + box.width &&
-              Math.max(start.y, end.y) > box.y &&
-              Math.min(start.y, end.y) < box.y + box.height,
-          )
-          .map((box) => `${line.id} through ${box.node.id}`),
-      )
+      const segments = segmentsOf(placement)
+      const crossing = crossingsOf(placement)
 
       expect(segments.length).toBeGreaterThan(0)
       expect(
@@ -836,3 +818,44 @@ describe('a card drawn', () => {
     expect(user.querySelectorAll('.mark')).toHaveLength(0)
   })
 })
+
+function segmentsOf(placement: Placed) {
+  return placement.lines.flatMap((line) =>
+    line.points.slice(1).map((end, index) => ({
+      line,
+      start: line.points[index] ?? end,
+      end,
+    })),
+  )
+}
+
+function crossingsOf(placement: Placed): string[] {
+  const boxOf = (id: string) =>
+    placement.boxes.find((each) => each.node.id === id)
+  const encloses = (outer: Placed['boxes'][number], id: string) => {
+    const inner = boxOf(id)
+
+    return (
+      inner !== undefined &&
+      inner.x >= outer.x &&
+      inner.y >= outer.y &&
+      inner.x + inner.width <= outer.x + outer.width &&
+      inner.y + inner.height <= outer.y + outer.height
+    )
+  }
+
+  return segmentsOf(placement).flatMap(({ line, start, end }) =>
+    placement.boxes
+      .filter(
+        (box) =>
+          box.node.kind !== 'program' &&
+          !encloses(box, line.arrow.from) &&
+          !encloses(box, line.arrow.to) &&
+          Math.max(start.x, end.x) > box.x &&
+          Math.min(start.x, end.x) < box.x + box.width &&
+          Math.max(start.y, end.y) > box.y &&
+          Math.min(start.y, end.y) < box.y + box.height,
+      )
+      .map((box) => `${line.id} through ${box.node.id}`),
+  )
+}

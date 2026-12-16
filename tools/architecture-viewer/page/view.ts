@@ -115,7 +115,6 @@ export function toHash(view: View): string {
     parameters.set('open', [...view.expanded].sort().join(','))
   if (view.selection !== null)
     parameters.set(view.selection.kind, view.selection.id)
-  if (view.isReading) parameters.set('read', '1')
 
   return parameters.toString()
 }
@@ -130,7 +129,7 @@ export function fromHash(hash: string): View {
   const selection = kind === undefined || id === null ? null : { kind, id }
 
   return {
-    ...picked(START, selection, parameters.has('read')),
+    ...picked(START, selection, false),
     lens,
     expanded: new Set(open === null || open === '' ? [] : open.split(',')),
   }

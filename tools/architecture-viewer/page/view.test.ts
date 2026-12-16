@@ -58,7 +58,7 @@ describe('the view', () => {
       true,
     ])
     expect(read.selection).toEqual({ kind: 'module', id: 'core' })
-    expect(fromHash(`#${toHash(next)}`)).toEqual(next)
+    expect(fromHash(`#${toHash(next)}`)).toEqual({ ...next, isReading: false })
     expect(reduce(next, { type: 'select', selection: null }).isReading).toBe(
       false,
     )
