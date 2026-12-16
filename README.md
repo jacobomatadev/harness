@@ -5,7 +5,7 @@ A coding harness for Claude Code and Codex, installed as a plugin. It gives a se
 | Skill | What it does |
 |---|---|
 | `boy-scout` | Fixes code that breaks the coding standards, with a pin, a rule and a refactor. |
-| `expert-consensus` | Settles a design doubt by what the project's referents agree on, with a grade of consensus. |
+| `expert-consensus` | What the experts recommend before a design decision, from a subagent that hears only the problem. |
 | `setup-harness` | Sets a repository up: the coding standards, their cases, the code's instructions and strict checks for each new program. |
 
 ## Atlas
