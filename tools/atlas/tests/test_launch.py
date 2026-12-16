@@ -31,24 +31,28 @@ def served(config: Path, project: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_it_serves_the_viewer_installed_for_the_project_or_else_for_the_user(
-    tmp_path: Path,
-) -> None:
+def test_it_serves_the_viewer_updated_last_whatever_its_scope(tmp_path: Path) -> None:
     project = tmp_path / "project"
     project.mkdir()
-    user = viewer(tmp_path, "0a1b2c3d4e5f")
-    own = viewer(tmp_path, "9f8e7d6c5b4a")
+    old = viewer(tmp_path, "0a1b2c3d4e5f")
+    new = viewer(tmp_path, "9f8e7d6c5b4a")
     install = {
-        "user": {"scope": "user", "installPath": str(user.parents[2])},
-        "own": {
+        "own, old": {
             "scope": "project",
             "projectPath": str(project.resolve()),
-            "installPath": str(own.parents[2]),
+            "installPath": str(old.parents[2]),
+            "lastUpdated": "2026-12-16T14:53:00.000Z",
         },
-        "other": {
+        "user, new": {
+            "scope": "user",
+            "installPath": str(new.parents[2]),
+            "lastUpdated": "2026-12-16T16:49:00.000Z",
+        },
+        "other, new": {
             "scope": "project",
             "projectPath": str(tmp_path),
-            "installPath": str(own.parents[2]),
+            "installPath": str(new.parents[2]),
+            "lastUpdated": "2026-12-16T17:10:00.000Z",
         },
     }
     installed = tmp_path / "plugins/installed_plugins.json"
@@ -58,8 +62,8 @@ def test_it_serves_the_viewer_installed_for_the_project_or_else_for_the_user(
         installed.write_text(json.dumps({"version": 2, "plugins": plugins}))
         return served(tmp_path, project).stdout
 
-    assert serving("other", "user") == f"{user} {LAUNCH['port']}\n"
-    assert serving("user", "own") == f"{own} {LAUNCH['port']}\n"
+    assert serving("own, old", "user, new") == f"{new} {LAUNCH['port']}\n"
+    assert serving("other, new", "own, old") == f"{new} {LAUNCH['port']}\n"
     assert LAUNCH["name"] == "atlas"
 
 
