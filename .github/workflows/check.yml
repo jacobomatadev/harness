@@ -37,3 +37,15 @@ jobs:
       - run: uv run ruff check
       - run: uv run mypy
       - run: uv run pytest --verbose
+  merge:
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+    needs: [validate, atlas, setup-harness]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge "$NUMBER" --merge --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
