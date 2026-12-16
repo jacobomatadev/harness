@@ -13,7 +13,7 @@ LAUNCH = json.loads((TOOL / "launch.json").read_text())
 
 def viewer(config: Path, version: str) -> Path:
     serve = config / "plugins/cache/harness/harness" / version
-    serve = serve / "tools/architecture-viewer/serve"
+    serve = serve / "tools/atlas/serve"
     serve.parent.mkdir(parents=True)
     serve.write_text('#!/bin/sh\necho "$0 $1"\n')
     serve.chmod(0o755)
@@ -60,7 +60,7 @@ def test_it_serves_the_viewer_installed_for_the_project_or_else_for_the_user(
 
     assert serving("other", "user") == f"{user} {LAUNCH['port']}\n"
     assert serving("user", "own") == f"{own} {LAUNCH['port']}\n"
-    assert LAUNCH["name"] == "architecture-viewer"
+    assert LAUNCH["name"] == "atlas"
 
 
 def test_without_the_plugin_it_says_how_to_install_it(tmp_path: Path) -> None:

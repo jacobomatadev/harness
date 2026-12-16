@@ -14,7 +14,8 @@ from typing import Any
 REPOSITORY = "jacobomatadev/harness"
 SKILL = Path(__file__).resolve().parent
 PLUGIN = SKILL.parents[1]
-VIEWER_LAUNCH = PLUGIN / "tools" / "architecture-viewer" / "launch.json"
+VIEWER_LAUNCH = PLUGIN / "tools" / "atlas" / "launch.json"
+FORMER_VIEWER = "architecture-viewer"
 SHARED = ["CODING_STANDARDS.md", "CODING_CASES.md"]
 INSTRUCTIONS = ["CLAUDE.md", "AGENTS.md"]
 MANIFESTS = [":(glob)**/package.json", ":(glob)**/pyproject.toml"]
@@ -105,6 +106,8 @@ def setup(arguments: argparse.Namespace, configuration: Path) -> None:
 
 
 def commit(configuration: Path) -> str:
+    if (PLUGIN / ".git").exists():
+        return git(PLUGIN, "rev-parse", "HEAD")
     installed = configuration / "plugins" / "installed_plugins.json"
     if installed.exists():
         for installs in json.loads(installed.read_text())["plugins"].values():
@@ -115,8 +118,8 @@ def commit(configuration: Path) -> str:
                 ):
                     return str(each["gitCommitSha"])
     message = (
-        f"{installed} names no commit for the harness at {PLUGIN}: "
-        "install it as a Claude Code plugin."
+        f"{PLUGIN} is no Git copy and {installed} names no commit for it: "
+        "install the harness as a Claude Code or Codex plugin."
     )
     raise RefusedError(message)
 
@@ -191,7 +194,7 @@ def launch(root: Path) -> None:
     configurations["configurations"] = [
         each
         for each in configurations["configurations"]
-        if each.get("name") != viewer["name"]
+        if each.get("name") not in {viewer["name"], FORMER_VIEWER}
     ] + [viewer]
     write(target, json.dumps(configurations, indent=2) + "\n")
 

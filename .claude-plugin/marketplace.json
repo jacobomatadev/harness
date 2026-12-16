@@ -1,7 +1,7 @@
 {
   "name": "harness",
   "owner": { "name": "Jacobo Mata Pinilla" },
-  "description": "A coding harness for Claude Code: coding standards, boy-scout refactors, expert consensus and a project setup skill.",
+  "description": "A coding harness for Claude Code and Codex: coding standards, boy-scout refactors, expert consensus and a project setup skill.",
   "plugins": [
     {
       "name": "harness",

@@ -13,7 +13,7 @@ jobs:
           node-version: 22
       - run: npm install -g @anthropic-ai/claude-code
       - run: claude plugin validate .
-  architecture-viewer:
+  atlas:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -21,9 +21,9 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: tools/architecture-viewer/package-lock.json
+          cache-dependency-path: tools/atlas/package-lock.json
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - run: tools/architecture-viewer/check
+      - run: tools/atlas/check
   setup-harness:
     runs-on: ubuntu-latest
     steps:

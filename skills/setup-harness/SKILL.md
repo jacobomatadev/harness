@@ -13,7 +13,7 @@ Copy into the repository what must be its own and editable:
 - **The code's `CLAUDE.md`**, with `AGENTS.md` linked to it, naming the `check` of each program.
 - **For each new program**, the template of its language, strict from its first line, and its `check`: Python (ruff, mypy, ast-grep, import-linter, pytest), TypeScript (prettier, typescript-eslint, tsc, dependency-cruiser, vitest), or TypeScript with Expo's base for an Expo program.
 
-Then join the architecture viewer to `.claude/launch.json` and set `origin/HEAD` when the clone lacks it.
+Then join Atlas, the architecture viewer, to `.claude/launch.json` and set `origin/HEAD` when the clone lacks it.
 
 Every copied document, configuration and script carries `source: jacobomatadev/harness@<commit>`, in its front matter, a comment or, in `package.json`, a `"//"` key. The code templates (`src/`, `tests/`) can't: their own no-comments rule forbids it. Nor can the viewer's entry in `.claude/launch.json`: JSON has no comments, and the entry is the plugin's own, replaced on each run.
 

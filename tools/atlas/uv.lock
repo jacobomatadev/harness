@@ -12,7 +12,7 @@ wheels = [
 ]
 
 [[package]]
-name = "architecture-viewer"
+name = "atlas"
 version = "0"
 source = { virtual = "." }
 dependencies = [
