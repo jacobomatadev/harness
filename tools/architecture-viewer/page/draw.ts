@@ -219,11 +219,8 @@ function container(
     <g
       class=${classes('box', 'container', changeClass(node.module.change), node.breaksInside > 0 && 'breaks-inside', quietOf(box, touching) && 'quiet', isPicked(view, node.id) && 'picked')}
       style=${place(box)}
-      @click=${stop(() => {
+      @click=${clicked(send, () => {
         send({ type: 'select', selection: { kind: 'module', id: node.id } })
-      })}
-      @dblclick=${stop(() => {
-        send({ type: 'toggle', id: node.id })
       })}
       @pointerenter=${() => {
         send({ type: 'hover', id: node.id })
@@ -275,7 +272,7 @@ function moduleLeaf(
       tabindex="0"
       role="button"
       aria-label=${`${node.title}: ${linesOf(node.implementationLines)}`}
-      @click=${stop(() => {
+      @click=${clicked(send, () => {
         send(
           node.isExpandable
             ? { type: 'open', id: node.id }
@@ -326,7 +323,7 @@ function cardLeaf(
     <g
       class=${classes('box', 'card', `kind-${kind}`, changeClass(change), isQuiet && 'quiet', isPicked(view, node.id) && 'picked')}
       style=${place(box)}
-      @click=${stop(() => {
+      @click=${clicked(send, () => {
         if (symbol !== null)
           send({
             type: 'select',
@@ -385,7 +382,7 @@ function rowLine(
   return svg`
     <g
       class=${classes('row', !row.isPublic && 'private', changeClass(row.change), symbol !== null && 'pickable', isRowPicked && 'picked')}
-      @click=${stop(() => {
+      @click=${clicked(send, () => {
         if (symbol !== null)
           send({ type: 'select', selection: { kind: 'symbol', id: symbol } })
       })}
@@ -437,7 +434,7 @@ function ruleDot(
       cy=${y}
       r="3.5"
       @click=${stop(() => {
-        send({ type: 'select', selection: { kind: 'rule', id: first.id } })
+        send({ type: 'read', selection: { kind: 'rule', id: first.id } })
       })}
     ><title>${broken.map((rule) => rule.name).join('\n')}</title></circle>
   `
@@ -461,7 +458,7 @@ function drawnLine(
   return svg`
     <g
       class=${lineClass(arrow, view, touching)}
-      @click=${stop(() => {
+      @click=${clicked(send, () => {
         send({ type: 'select', selection: { kind: 'arrow', id: arrow.id } })
       })}
       @pointerenter=${() => {
@@ -698,7 +695,7 @@ function tagLines(box: Box, send: Send): SVGTemplateResult {
         ({ tag, x, width }) => svg`
           <g
             class="tag"
-            @click=${stop(() => {
+            @click=${clicked(send, () => {
               send({
                 type: 'select',
                 selection: {
@@ -833,6 +830,14 @@ function n(value: number): string {
 
 function at(point: Point): string {
   return `${n(point.x)},${n(point.y)}`
+}
+
+function clicked(send: Send, act: () => unknown): (event: MouseEvent) => void {
+  return (event) => {
+    event.stopPropagation()
+    if (event.detail > 1) send({ type: 'read', selection: null })
+    else act()
+  }
 }
 
 function stop(act: () => unknown): (event: Event) => void {

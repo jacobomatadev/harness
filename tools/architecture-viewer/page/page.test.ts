@@ -101,22 +101,24 @@ describe('the drawn map', () => {
     expect(texts(core, '.meta')).toEqual(['6 lines'])
   })
 
-  it('opens a closed module in one click, and a module with nothing inside shows its code', async () => {
+  it('opens a closed module in one click, picks one with nothing inside, and reads the code on a second click', async () => {
     const asked: Action[] = []
     const { page } = await drawn(START, (action) => asked.push(action))
-    const click = (title: string) => {
+    const click = (title: string, detail: number) => {
       found(
         [...page.querySelectorAll('.box.module')].find(
           (each) => each.querySelector('.title')?.textContent === title,
         ),
-      ).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      ).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }))
     }
-    click('core')
-    click('api')
+    click('core', 1)
+    click('api', 1)
+    click('api', 2)
 
     expect(asked).toEqual([
       { type: 'open', id: 'b:src.core' },
       { type: 'select', selection: { kind: 'module', id: 'b:src.api' } },
+      { type: 'read', selection: null },
     ])
   })
 
@@ -693,7 +695,7 @@ describe('a rule of the model', () => {
     ])
   })
 
-  it('selects the rule when its dot is clicked', async () => {
+  it('reads the rule when its dot is clicked', async () => {
     const sent: Action[] = []
     const page = await drawnModel(misnamed, (action) => sent.push(action))
 
@@ -702,7 +704,7 @@ describe('a rule of the model', () => {
       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
 
     expect(sent).toContainEqual({
-      type: 'select',
+      type: 'read',
       selection: { kind: 'rule', id: 'b:names' },
     })
   })

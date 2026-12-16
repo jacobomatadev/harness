@@ -58,8 +58,8 @@ export function legend(): TemplateResult {
         </li>
       </ul>
       <p class="hint">
-        Click a module to open it and read its code; its chevron or a
-        double-click closes it.
+        Click a module to open it; double-click anything to read its code beside
+        the map, which then follows each click. The chevron closes a module.
       </p>
     </section>
   `
@@ -88,7 +88,7 @@ function ruleRow(rule: Rule, send: Send): TemplateResult {
       <button
         class=${`rule ${rule.is_kept ? 'kept' : 'broken'}`}
         @click=${() => {
-          send({ type: 'select', selection: { kind: 'rule', id: rule.id } })
+          send({ type: 'read', selection: { kind: 'rule', id: rule.id } })
         }}
       >
         <span class="status"></span>

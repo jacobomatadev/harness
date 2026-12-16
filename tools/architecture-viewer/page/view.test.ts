@@ -43,11 +43,25 @@ describe('the view', () => {
     expect(fromHash(`#${toHash(view)}`)).toEqual(view)
   })
 
-  it('opens a module in one click, showing its code beside the map', () => {
-    const view = reduce(START, { type: 'open', id: 'core' })
+  it('opens a module in one click, and shows its code only on a second', () => {
+    const opened = reduce(START, { type: 'open', id: 'core' })
+    const read = reduce(opened, { type: 'read', selection: null })
+    const next = reduce(read, {
+      type: 'select',
+      selection: { kind: 'module', id: 'api' },
+    })
 
-    expect([...view.expanded]).toEqual(['core'])
-    expect(view.selection).toEqual({ kind: 'module', id: 'core' })
+    expect([...opened.expanded]).toEqual(['core'])
+    expect([opened.isReading, read.isReading, next.isReading]).toEqual([
+      false,
+      true,
+      true,
+    ])
+    expect(read.selection).toEqual({ kind: 'module', id: 'core' })
+    expect(fromHash(`#${toHash(next)}`)).toEqual(next)
+    expect(reduce(next, { type: 'select', selection: null }).isReading).toBe(
+      false,
+    )
   })
 
   it('opens the legend or the rules over the map only when asked, and a click on the map closes them', () => {

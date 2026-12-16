@@ -230,8 +230,12 @@ pre {
 .stage {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
+}
+
+.stage.has-editor {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .rules-chip {
@@ -1180,15 +1184,14 @@ pre {
   --editor-chrome: #191a1b;
   --editor-border: #2a2b2c;
   --editor-muted: #8c8c8c;
-  position: absolute;
-  inset: 0 0 0 auto;
+  position: relative;
   z-index: 2;
   display: flex;
-  width: clamp(360px, 50vw, 960px);
-  max-width: calc(100% - 120px);
+  width: clamp(360px, 45vw, 960px);
+  max-width: calc(100vw - 240px);
+  min-height: 0;
   background: var(--editor);
   border-left: 1px solid var(--editor-border);
-  box-shadow: var(--shadow-lift);
   color-scheme: dark;
 }
 

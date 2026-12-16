@@ -1,11 +1,17 @@
 import { select } from 'd3-selection'
 import 'd3-transition'
-import { zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom'
+import { zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from 'd3-zoom'
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { html, nothing, render, type TemplateResult } from 'lit-html'
 import type { Structure } from '../structure/document.ts'
 import { canvasClassOf, drawing } from './draw.ts'
-import { editor, languageOf, openingsOf, type File } from './editor.ts'
+import {
+  editor,
+  languageOf,
+  openingsOf,
+  type File,
+  type Opening,
+} from './editor.ts'
 import { tokensOf } from './highlight.ts'
 import { loudArea, placed, type Font, type Placed } from './layout.ts'
 import { legend, rules } from './menus.ts'
@@ -47,7 +53,10 @@ let readAt: Date | null = null
 const files = new Map<string, File>()
 let active = 0
 let shownAt = ''
-let editorWidth: number | null = null
+const WIDTH = 'architecture-viewer.editor-width'
+let editorWidth: number | null = savedWidth()
+let keptFor = ''
+const MARGIN = 24
 const NARROW = 1000
 const TIME = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
@@ -149,7 +158,7 @@ async function update(): Promise<void> {
     return
   }
   scene = sceneOf(reading.code, view)
-  const isStacked = canvasWidth() < NARROW
+  const isStacked = stageWidth() < NARROW
   const key = JSON.stringify([view.lens, [...view.expanded].sort(), isStacked])
   if (key !== laidFor || placement === null) {
     const isFirst = placement === null
@@ -198,9 +207,9 @@ function refreshed(previous: Placed, fresh: Scene): Placed {
   }
 }
 
-function canvasWidth(): number {
+function stageWidth(): number {
   return (
-    document.querySelector('svg.canvas')?.getBoundingClientRect().width ??
+    document.querySelector('main.stage')?.getBoundingClientRect().width ??
     window.innerWidth
   )
 }
@@ -290,17 +299,30 @@ function changesOf(code: Code): number {
 
 function paint(): void {
   const code = reading.state === 'read' ? reading.code : null
+  const opened = openings(code)
   const changes = code === null ? 0 : changesOf(code)
   render(
     html`
       <header class="bar">
         ${identity(code, changes)} ${lenses()} ${tools(code, changes)}
       </header>
-      <main class="stage">${stage()} ${panel(code)} ${menu(code)}</main>
+      <main class=${opened.length === 0 ? 'stage' : 'stage has-editor'}>
+        ${stage()} ${panel(opened)} ${menu(code)}
+      </main>
     `,
     document.body,
   )
   reveal()
+  keepInView()
+}
+
+function openings(code: Code | null): Opening[] {
+  return code === null ||
+    scene === null ||
+    view.selection === null ||
+    !view.isReading
+    ? []
+    : openingsOf(code, view.selection, scene.arrows)
 }
 
 function identity(code: Code | null, changes: number): TemplateResult {
@@ -416,8 +438,8 @@ function rulesChip(code: Code): TemplateResult {
 function stage(): TemplateResult {
   return html`<div
     class="canvas-wrap"
-    @click=${() => {
-      send({ type: 'select', selection: null })
+    @click=${(event: MouseEvent) => {
+      if (event.detail < 2) send({ type: 'select', selection: null })
     }}
   >
     <svg
@@ -442,12 +464,7 @@ function stage(): TemplateResult {
   </div>`
 }
 
-function panel(code: Code | null): TemplateResult | typeof nothing {
-  const opened =
-    code === null || scene === null || view.selection === null
-      ? []
-      : openingsOf(code, view.selection, scene.arrows)
-
+function panel(opened: readonly Opening[]): TemplateResult | typeof nothing {
   return opened.length === 0
     ? nothing
     : html`<aside
@@ -525,8 +542,75 @@ function resize(event: PointerEvent): void {
     'pointerup',
     () => {
       sash.removeEventListener('pointermove', move)
+      if (editorWidth !== null)
+        window.localStorage.setItem(WIDTH, String(editorWidth))
     },
     { once: true },
+  )
+}
+
+function savedWidth(): number | null {
+  const saved = Number(window.localStorage.getItem(WIDTH))
+
+  return saved > 0 ? saved : null
+}
+
+function keepInView(): void {
+  const canvas = document.querySelector<SVGSVGElement>('svg.canvas')
+  const box = view.isReading ? selectedBox() : undefined
+  const key = `${String(view.isReading)} ${box?.node.id ?? ''}`
+  if (canvas === null || zoomer === null || key === keptFor) return
+  keptFor = key
+  if (box === undefined || isSeen(canvas, box)) return
+  const behavior = zoomer
+  const { width, height } = canvas.getBoundingClientRect()
+  const scale = zoomTransform(canvas).k
+  select(canvas)
+    .transition()
+    .duration(260)
+    .call((moving) => {
+      behavior.translateTo(
+        moving,
+        centreOf(box.x, box.width, width, scale),
+        centreOf(box.y, box.height, height, scale),
+      )
+    })
+}
+
+function isSeen(canvas: SVGSVGElement, box: Placed['boxes'][number]): boolean {
+  const { width, height } = canvas.getBoundingClientRect()
+  const now = zoomTransform(canvas)
+
+  return (
+    now.applyX(box.x) >= MARGIN &&
+    now.applyX(box.x + box.width) <= width - MARGIN &&
+    now.applyY(box.y) >= MARGIN &&
+    now.applyY(box.y + box.height) <= height - MARGIN
+  )
+}
+
+function centreOf(
+  from: number,
+  size: number,
+  seen: number,
+  scale: number,
+): number {
+  return size * scale > seen - 2 * MARGIN
+    ? from + (seen / 2 - MARGIN) / scale
+    : from + size / 2
+}
+
+function selectedBox(): Placed['boxes'][number] | undefined {
+  const selection = view.selection
+  if (placement === null || selection === null) return undefined
+  const owner =
+    selection.kind === 'symbol' && reading.state === 'read'
+      ? reading.code.symbols.get(selection.id)?.module
+      : undefined
+
+  return (
+    placement.boxes.find((each) => each.node.id === selection.id) ??
+    placement.boxes.find((each) => each.node.id === owner)
   )
 }
 
