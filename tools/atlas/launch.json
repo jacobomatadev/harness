@@ -3,7 +3,7 @@
   "runtimeExecutable": "sh",
   "runtimeArgs": [
     "-c",
-    "viewer=$(node -e 'const [file, here] = process.argv.slice(1); let installs = []; try { installs = Object.entries(require(file).plugins).filter(([id]) => id.startsWith(\"harness@\")).flatMap(([, each]) => each) } catch {} const chosen = installs.find((each) => each.projectPath === here) ?? installs.find((each) => each.scope === \"user\") ?? installs[0]; if (chosen !== undefined) console.log(chosen.installPath + \"/tools/atlas\")' \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json\" \"$PWD\"); [ -n \"$viewer\" ] || { echo \"No Atlas: install the harness plugin: /plugin marketplace add jacobomatadev/harness, then /plugin install harness@harness.\" >&2; exit 1; }; exec \"$viewer/serve\" 4410"
+    "viewer=$(node -e 'const [file] = process.argv.slice(1); let installs = []; try { installs = Object.entries(require(file).plugins).filter(([id]) => id.startsWith(\"harness@\")).flatMap(([, each]) => each) } catch {} const [chosen] = installs.sort((a, b) => String(b.lastUpdated).localeCompare(String(a.lastUpdated))); if (chosen !== undefined) console.log(chosen.installPath + \"/tools/atlas\")' \"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json\"); [ -n \"$viewer\" ] || { echo \"No Atlas: install the harness plugin: /plugin marketplace add jacobomatadev/harness, then /plugin install harness@harness.\" >&2; exit 1; }; exec \"$viewer/serve\" 4410"
   ],
   "port": 4410
 }
