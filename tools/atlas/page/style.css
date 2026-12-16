@@ -840,6 +840,19 @@ pre {
   fill: var(--changed);
 }
 
+.lens-changes .tag.is-added .tag-text {
+  fill: var(--added);
+}
+
+.lens-changes .tag.is-changed .tag-text {
+  fill: var(--changed);
+}
+
+.tag.is-removed .tag-text {
+  text-decoration: line-through;
+  fill: var(--ink-3);
+}
+
 .lens-changes .line.is-added .stroke,
 .lens-changes .line.is-added .head {
   stroke: var(--added);

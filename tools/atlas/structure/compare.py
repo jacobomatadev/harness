@@ -42,8 +42,15 @@ def _program(here: Program, old: Program) -> Program:
         update={
             "modules": _marked(here.modules, old.modules, _by_id, _same_module),
             "symbols": [
-                _symbol(symbol, {each.id: each for each in old.symbols}.get(symbol.id))
-                for symbol in _marked(here.symbols, old.symbols, _by_id, _same_symbol)
+                _symbol(
+                    symbol,
+                    {_by_declaration(each): each for each in old.symbols}.get(
+                        _by_declaration(symbol)
+                    ),
+                )
+                for symbol in _marked(
+                    here.symbols, old.symbols, _by_declaration, _same_symbol
+                )
             ],
             "dependencies": _marked(
                 here.dependencies, old.dependencies, _by_ends, _same_breaks
@@ -91,8 +98,12 @@ def _change[T](each: T, before: T | None, same: Callable[[T, T], bool]) -> str |
     return None if same(each, before) else "changed"
 
 
-def _by_id(each: Module | Symbol | Rule) -> Hashable:
+def _by_id(each: Module | Rule) -> Hashable:
     return each.id
+
+
+def _by_declaration(each: Symbol) -> Hashable:
+    return (each.id, each.kind)
 
 
 def _by_name(each: Member | Method) -> Hashable:

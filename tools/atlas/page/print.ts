@@ -67,7 +67,10 @@ const code = new Code({
   ...structure,
   programs: chosen(structure, values.program),
 })
-if (lens === 'changes' && LENSES.changes.focus(code)?.size === 0)
+if (
+  lens === 'changes' &&
+  !code.programs.some((program) => LENSES.changes.keepsProgram(program))
+)
   throw new Error(
     `Nothing changes against ${code.base ?? values.base}: map and model show the code as it is.`,
   )

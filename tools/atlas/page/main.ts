@@ -50,6 +50,8 @@ let laidFor = ''
 let zoomer: ZoomBehavior<SVGSVGElement, unknown> | null = null
 let isMoving = false
 let readAt: Date | null = null
+let reads = 0
+let isFramed = false
 const files = new Map<string, File>()
 let active = 0
 let shownAt = ''
@@ -94,25 +96,38 @@ function styleOf(font: Font): { font: string; letterSpacing: string } {
 }
 
 async function read(): Promise<void> {
+  const asked = ++reads
   reading = reading.state === 'read' ? reading : { state: 'reading' }
   files.clear()
   paint()
   const response = await fetch(`/structure.json${window.location.search}`)
   const body = await response.text()
+  if (asked !== reads) return
   reading = response.ok ? parsed(body) : { state: 'failed', reason: body }
   readAt = new Date()
-  if (
-    reading.state === 'read' &&
-    view.lens !== 'map' &&
-    view.expanded.size === 0
-  ) {
-    view = reduce(view, {
-      type: 'reveal',
-      ids: [...LENSES[view.lens].opens(reading.code)],
-    })
-  }
+  if (reading.state === 'read')
+    view = reduce(view, { type: 'reveal', ids: arrivingAt(reading.code) })
   laidFor = ''
   await update()
+}
+
+function arrivingAt(code: Code): string[] {
+  return [
+    ...(view.lens !== 'map' && view.expanded.size === 0
+      ? LENSES[view.lens].opens(code)
+      : []),
+    ...holding(code, view.selection),
+  ]
+}
+
+function holding(code: Code, selection: View['selection']): string[] {
+  if (selection?.kind === 'module') return code.ancestorsOf(selection.id)
+  const module =
+    selection?.kind === 'symbol'
+      ? code.symbols.get(selection.id)?.module
+      : undefined
+
+  return module === undefined ? [] : [module, ...code.ancestorsOf(module)]
 }
 
 function parsed(body: string): Reading {
@@ -246,17 +261,16 @@ function fit(isAnimated: boolean): void {
     (height - 48) / area.height,
   )
   const scale = Math.max(SMALLEST, fits)
-  const target =
-    scale > fits
-      ? zoomIdentity
-          .translate(24 - area.x * scale, 24 - area.y * scale)
-          .scale(scale)
-      : zoomIdentity
-          .translate(
-            (width - area.width * scale) / 2 - area.x * scale,
-            (height - area.height * scale) / 2 - area.y * scale,
-          )
-          .scale(scale)
+  const along = (room: number, from: number, size: number): number =>
+    size * scale <= room - 48
+      ? (room - size * scale) / 2 - from * scale
+      : 24 - from * scale
+  const target = zoomIdentity
+    .translate(
+      along(width, area.x, area.width),
+      along(height, area.y, area.height),
+    )
+    .scale(scale)
   const behavior = zoomer
   const selection = select(canvas)
   if (isAnimated) {
@@ -269,6 +283,7 @@ function fit(isAnimated: boolean): void {
   } else {
     behavior.transform(selection, target)
   }
+  isFramed = true
 }
 
 function lensOf(lens: Lens): void {
@@ -634,18 +649,26 @@ function start(): void {
   if (canvas === null || viewport === null) return
   zoomer = zoom<SVGSVGElement, unknown>()
     .scaleExtent([0.2, 2.5])
-    .on('zoom', (event: { transform: { toString(): string } }) => {
-      viewport.setAttribute('transform', event.transform.toString())
-    })
+    .on(
+      'zoom',
+      (event: { transform: { toString(): string }; sourceEvent: unknown }) => {
+        viewport.setAttribute('transform', event.transform.toString())
+        if (event.sourceEvent !== null) isFramed = false
+      },
+    )
   select(canvas).call(zoomer).on('dblclick.zoom', null)
   window.addEventListener('resize', () => {
-    void update()
+    void update().then(() => {
+      if (isFramed) fit(false)
+    })
   })
   window.addEventListener('hashchange', () => {
     if (window.location.hash.slice(1) === toHash(view)) return
     view = fromHash(window.location.hash)
     active = 0
-    void update()
+    void read().then(() => {
+      fit(true)
+    })
   })
   document.addEventListener('keydown', (event) => {
     if (event.target instanceof HTMLInputElement) return

@@ -14,6 +14,8 @@ Atlas, the architecture viewer in [`tools/atlas`](tools/atlas), draws the reposi
 
 To open it in Claude Code's preview, `/setup-harness` adds [`tools/atlas/launch.json`](tools/atlas/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the viewer the plugin installed when it starts, so it follows plugin updates. Codex has no such preview: run `tools/atlas/serve` from the plugin Codex installed, under `~/.codex/plugins/cache/harness/harness/`. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
 
+To review a proposal, write it as interfaces in code and open `http://localhost:4410/#lens=changes`: it draws only what the copy changes, each changed file closed with its interface in colour, and frames it. The hash also takes `lens=model`, `open=<ids>` and `module=<id>`; changing it reads the code again.
+
 `tools/atlas/snapshot --help` prints the drawing for a chat instead.
 
 ## Requirements
