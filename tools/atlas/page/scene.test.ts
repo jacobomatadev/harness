@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  app,
   backend,
   code,
   misnamed,
@@ -201,35 +202,93 @@ describe('the bands of the data model', () => {
 })
 
 describe('the changes lens', () => {
-  it('opens what changed and quiets what did not', () => {
-    const changed = new Code({
-      programs: [
-        {
-          ...backend,
-          symbols: backend.symbols.map((each) =>
-            each.name === 'Book'
-              ? { ...each, change: 'changed' as const }
-              : each,
-          ),
-        },
-      ],
-      base: 'origin/main',
-    })
-    const lens = 'changes' as const
-    const scene = sceneOf(
+  function changesOf(changed: Code, ...open: string[]): Scene {
+    return sceneOf(
       changed,
       reduce(START, {
         type: 'lens',
-        lens,
-        expanded: LENSES[lens].opens(changed),
+        lens: 'changes',
+        expanded: new Set([...LENSES.changes.opens(changed), ...open]),
       }),
     )
-    const quiet = nodes(scene)
-      .filter((node) => 'isQuiet' in node && node.isQuiet)
-      .map((node) => node.id)
+  }
 
-    expect(ids(scene)).toContain('b:src.areas.books:Book')
-    expect(quiet).toEqual(['b:src.api', 'b:src.core'])
+  it('draws only what changed, closed inside the modules holding it', () => {
+    const scene = changesOf(
+      new Code({
+        programs: [
+          {
+            ...backend,
+            modules: backend.modules.map((each) =>
+              each.id === 'b:src.areas.books'
+                ? { ...each, interface: ['b:src.areas.books:Book'] }
+                : each,
+            ),
+            symbols: backend.symbols.map((each) =>
+              each.name === 'Book'
+                ? { ...each, change: 'changed' as const }
+                : each,
+            ),
+          },
+          app,
+        ],
+        base: 'origin/main',
+      }),
+    )
+
+    const books = nodes(scene).find((node) => node.id === 'b:src.areas.books')
+
+    expect(scene.programs.map((program) => program.id)).toEqual(['backend'])
+    expect(books?.kind === 'module' && books.types).toEqual([
+      expect.objectContaining({ name: 'Book', change: 'changed' }),
+    ])
+    expect(ids(scene)).not.toContain('b:src.areas.books:Book')
+    expect(ids(scene)).not.toContain('b:src.api')
+    expect(ids(scene)).not.toContain('b:src.core')
+  })
+
+  it('leaves out of a changed module opened what it offers unchanged', () => {
+    const scene = changesOf(
+      new Code({
+        programs: [
+          {
+            ...backend,
+            symbols: backend.symbols.map((each) =>
+              each.name === 'Members'
+                ? { ...each, change: 'changed' as const }
+                : each,
+            ),
+          },
+        ],
+        base: 'origin/main',
+      }),
+      'b:src.core.member',
+    )
+
+    expect(ids(scene)).toContain('b:src.core.member:Members')
+    expect(ids(scene)).not.toContain('b:src.core.member:Member')
+  })
+
+  it('draws both ends of a dependency that changed', () => {
+    const scene = changesOf(
+      new Code({
+        programs: [
+          {
+            ...backend,
+            dependencies: backend.dependencies.map((each) =>
+              each.source === 'b:src.api' && each.target === 'b:src.core'
+                ? { ...each, change: 'added' as const }
+                : each,
+            ),
+          },
+        ],
+        base: 'origin/main',
+      }),
+    )
+
+    expect(ids(scene)).toContain('b:src.api')
+    expect(ids(scene)).toContain('b:src.core')
+    expect(ids(scene)).not.toContain('b:src.areas')
   })
 })
 
@@ -338,9 +397,23 @@ describe('a closed module box', () => {
 
 describe('a broken rule of the model', () => {
   it('marks the card it names and the row of the member, in every lens that draws it', () => {
+    const changed = new Code({
+      programs: misnamed.programs.map((program) => ({
+        ...program,
+        symbols: program.symbols.map((each) =>
+          each.id === 'b:src.core.user:User'
+            ? { ...each, change: 'changed' as const }
+            : each,
+        ),
+      })),
+      base: 'origin/main',
+    })
     const cardIn = (lens: 'model' | 'changes', expanded: ReadonlySet<string>) =>
       nodes(
-        sceneOf(misnamed, reduce(START, { type: 'lens', lens, expanded })),
+        sceneOf(
+          lens === 'changes' ? changed : misnamed,
+          reduce(START, { type: 'lens', lens, expanded }),
+        ),
       ).find((node) => node.id === 'b:src.core.user:User')
     const model = cardIn('model', LENSES.model.opens(misnamed))
     const changes = cardIn(

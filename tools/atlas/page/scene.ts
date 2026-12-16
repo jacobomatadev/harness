@@ -74,6 +74,7 @@ export interface Tag {
   symbol: string
   name: string
   kind: Symbol['kind']
+  change: Change | null
 }
 
 export interface Library {
@@ -362,6 +363,7 @@ export class Code {
             symbol: portOf(relation),
             name: relation.label,
             kind: 'protocol' as const,
+            change: relation.change,
           },
         ]),
       ).values(),
@@ -446,14 +448,17 @@ function opening(
   ])
 }
 
-function changedSymbols(code: Code): Symbol[] {
-  return [...code.symbols.values()].filter(
-    (symbol) =>
-      symbol.change !== null ||
-      [...symbol.fields, ...symbol.methods].some(
-        (member) => member.change !== null,
-      ),
+function isChanged(symbol: Symbol): boolean {
+  return (
+    symbol.change !== null ||
+    [...symbol.fields, ...symbol.methods].some(
+      (member) => member.change !== null,
+    )
   )
+}
+
+function changedSymbols(code: Code): Symbol[] {
+  return [...code.symbols.values()].filter(isChanged)
 }
 
 function changedModules(code: Code): Module[] {
@@ -465,10 +470,32 @@ function changedModules(code: Code): Module[] {
   ]
 }
 
+function changedHolders(code: Code): string[] {
+  return [
+    ...changedModules(code).map((module) => module.id),
+    ...changedSymbols(code).map((symbol) => symbol.module),
+  ]
+}
+
 function changedDependencyEnds(code: Code): string[] {
   return code.dependencies
     .filter((dependency) => dependency.change !== null)
     .flatMap((dependency) => [dependency.source, dependency.target])
+}
+
+const around = new WeakMap<Code, ReadonlySet<string>>()
+
+function changedAround(code: Code): ReadonlySet<string> {
+  const known = around.get(code)
+  if (known !== undefined) return known
+  const ids = new Set([
+    ...LENSES.changes.opens(code),
+    ...changedHolders(code),
+    ...changedDependencyEnds(code),
+  ])
+  around.set(code, ids)
+
+  return ids
 }
 
 function modelSymbols(code: Code): Symbol[] {
@@ -516,18 +543,22 @@ export const LENSES: Readonly<Record<Lens, LensRules>> = {
   },
   changes: {
     opens: (code) =>
-      new Set([
-        ...opening(code, changedSymbols(code), changedModules(code)),
-        ...changedDependencyEnds(code).flatMap((id) => code.ancestorsOf(id)),
-      ]),
-    keepsProgram: () => true,
-    keepsModule: () => true,
-    showsSymbol: (symbol) => symbol.is_public,
-    focus: (code) =>
-      new Set([
-        ...LENSES.changes.opens(code),
-        ...changedModules(code).map((module) => module.id),
-      ]),
+      new Set(
+        [...changedHolders(code), ...changedDependencyEnds(code)].flatMap(
+          (id) => code.ancestorsOf(id),
+        ),
+      ),
+    keepsProgram: (program) =>
+      program.change !== null ||
+      [
+        ...program.modules,
+        ...program.symbols,
+        ...program.dependencies,
+        ...program.rules,
+      ].some((each) => each.change !== null),
+    keepsModule: (code, module) => changedAround(code).has(module.id),
+    showsSymbol: (symbol) => symbol.is_public && isChanged(symbol),
+    focus: () => null,
     hasNestedModules: false,
     hasDependencies: true,
     hasLiftedRelations: true,
@@ -899,7 +930,12 @@ export function portOf(relation: Relation): string {
 }
 
 function tagOf(symbol: Symbol): Tag {
-  return { symbol: symbol.id, name: symbol.name, kind: symbol.kind }
+  return {
+    symbol: symbol.id,
+    name: symbol.name,
+    kind: symbol.kind,
+    change: symbol.change ?? (isChanged(symbol) ? 'changed' : null),
+  }
 }
 
 function publicMethods(symbol: Symbol): Symbol['methods'] {

@@ -708,7 +708,7 @@ function tagLines(box: Box, send: Send): SVGTemplateResult {
       ${line.chips.map(
         ({ tag, x, width }) => svg`
           <g
-            class="tag"
+            class=${classes('tag', changeClass(tag.change))}
             @click=${clicked(send, () => {
               send({
                 type: 'select',
