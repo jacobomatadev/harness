@@ -1,6 +1,6 @@
 # harness
 
-A coding harness for Claude Code, installed as a plugin. It gives a session the skills that keep a codebase to one coding standard.
+A coding harness for Claude Code and Codex, installed as a plugin. It gives a session the skills that keep a codebase to one coding standard.
 
 | Skill | What it does |
 |---|---|
@@ -8,13 +8,13 @@ A coding harness for Claude Code, installed as a plugin. It gives a session the 
 | `expert-consensus` | Settles a design doubt by what the project's referents agree on, with a grade of consensus. |
 | `setup-harness` | Sets a repository up: the coding standards, their cases, the code's instructions and strict checks for each new program. |
 
-## Architecture viewer
+## Atlas
 
-`tools/architecture-viewer` draws the repository it is called from: each program whose imports import-linter or dependency-cruiser check, its modules, interfaces, data model and rules, and what changed against `origin/HEAD`, named by the branch it points to. A program keeps its sources in `src/` and its tests in `tests/`. It needs `uv`, `node` and `npm`, and installs its own dependencies on first run.
+Atlas, the architecture viewer in [`tools/atlas`](tools/atlas), draws the repository it is called from: each program whose imports import-linter or dependency-cruiser check, its modules, interfaces, data model and rules, and what changed against `origin/HEAD`, named by the branch it points to. A program keeps its sources in `src/` and its tests in `tests/`. It needs `uv`, `node` and `npm`, and installs its own dependencies on first run.
 
-To open it in Claude Code's preview, `/setup-harness` adds [`tools/architecture-viewer/launch.json`](tools/architecture-viewer/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the viewer the plugin installed when it starts, so it follows plugin updates. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
+To open it in Claude Code's preview, `/setup-harness` adds [`tools/atlas/launch.json`](tools/atlas/launch.json) to the `configurations` of the project's `.claude/launch.json`. It finds the viewer the plugin installed when it starts, so it follows plugin updates. Codex has no such preview: run `tools/atlas/serve` from the plugin Codex installed, under `~/.codex/plugins/cache/harness/harness/`. A clone without `origin/HEAD` sets it with `git remote set-head origin --auto`.
 
-`tools/architecture-viewer/snapshot --help` prints the drawing for a chat instead.
+`tools/atlas/snapshot --help` prints the drawing for a chat instead.
 
 ## Requirements
 
@@ -22,18 +22,27 @@ Matt Pocock's skills, from [mattpocock/skills](https://github.com/mattpocock/ski
 
 ## Install
 
+In Claude Code:
+
 ```
 /plugin marketplace add jacobomatadev/harness
 /plugin install harness@harness
 ```
 
+In Codex, which reads the same manifests:
+
+```
+codex plugin marketplace add jacobomatadev/harness
+codex plugin add harness@harness
+```
+
 ## Set up a project
 
-Run `/setup-harness` in the repository. It copies the coding standards, an empty `CODING_CASES.md` and the code's `CLAUDE.md`, and gives each new Python, TypeScript or Expo program its strict template and a `check`. It never touches an existing program. The copied files are yours to edit; their `source:` line names the harness commit they came from.
+Run `/setup-harness` in the repository, or `$setup-harness` in Codex. It copies the coding standards, an empty `CODING_CASES.md` and the code's `CLAUDE.md`, and gives each new Python, TypeScript or Expo program its strict template and a `check`. It never touches an existing program. The copied files are yours to edit; their `source:` line names the harness commit they came from.
 
 ## Releases
 
-Every commit on `main` is a release: neither [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) nor [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) sets a `version`, so Claude Code versions the plugin by its commit. A project gets each release in the background with `"autoUpdate": true` on the `harness` entry of `extraKnownMarketplaces` in its `.claude/settings.json`; `claude plugin marketplace update harness && claude plugin update harness@harness` gets it at once.
+Every commit on `main` is a release: neither [`.claude-plugin/plugin.json`](.claude-plugin/plugin.json) nor [`.claude-plugin/marketplace.json`](.claude-plugin/marketplace.json) sets a `version`, so Claude Code versions the plugin by its commit. A project gets each release in the background with `"autoUpdate": true` on the `harness` entry of `extraKnownMarketplaces` in its `.claude/settings.json`; `claude plugin marketplace update harness && claude plugin update harness@harness` gets it at once, and `codex plugin marketplace upgrade harness` in Codex.
 
 ## License
 

@@ -53,7 +53,7 @@ let readAt: Date | null = null
 const files = new Map<string, File>()
 let active = 0
 let shownAt = ''
-const WIDTH = 'architecture-viewer.editor-width'
+const WIDTH = 'atlas.editor-width'
 let editorWidth: number | null = savedWidth()
 let keptFor = ''
 const MARGIN = 24
@@ -331,7 +331,7 @@ function identity(code: Code | null, changes: number): TemplateResult {
   const copy = head === null ? 'your copy' : html`<b>${head}</b>`
 
   return html`<div class="identity">
-    <h1>Architecture</h1>
+    <h1>Atlas</h1>
     <p class="base">
       ${
         base === null

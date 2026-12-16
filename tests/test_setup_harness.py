@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 HARNESS = Path(__file__).resolve().parents[1]
-VIEWER_LAUNCH = Path("tools") / "architecture-viewer" / "launch.json"
+VIEWER_LAUNCH = Path("tools") / "atlas" / "launch.json"
 GIT = [
     "git",
     "-c",
@@ -110,12 +110,11 @@ def project(work: Path, name: str, files: dict[str, str]) -> Path:
 
 @pytest.fixture(scope="module")
 def repository(work: Path) -> Path:
-    stale_viewer = {
-        "name": "architecture-viewer",
-        "runtimeExecutable": "old/serve",
-        "port": 4410,
-    }
-    launch = {"version": "0.0.1", "configurations": [DOCS, stale_viewer]}
+    stale = [
+        {"name": name, "runtimeExecutable": "old/serve", "port": 4410}
+        for name in ["atlas", "architecture-viewer"]
+    ]
+    launch = {"version": "0.0.1", "configurations": [DOCS, *stale]}
     return project(
         work,
         "project",
@@ -359,6 +358,21 @@ class TestAProgramInsideAnExistingOne:
         repository, _ = inside
         done = "A change is done when [tools/one/check](tools/one/check) passes."
         assert done in (repository / "AGENTS.md").read_text()
+
+
+def test_a_codex_install_names_the_commit_of_its_git_copy(work: Path) -> None:
+    folder = work / "codex" / "plugins" / "cache" / "harness" / "harness" / "local"
+    shutil.copytree(HARNESS / "skills", folder / "skills")
+    (folder / VIEWER_LAUNCH).parent.mkdir(parents=True)
+    shutil.copy(HARNESS / VIEWER_LAUNCH, folder / VIEWER_LAUNCH)
+    git("init", str(folder), cwd=work)
+    git("add", ".", cwd=folder)
+    git("commit", "-m", "Release", cwd=folder)
+    repository = project(work, "codex-project", MATT_SETUP)
+    result = Plugin(folder, work / "codex").write(repository)
+    assert result.returncode == 0, result.stdout + result.stderr
+    source = f"source: jacobomatadev/harness@{git('rev-parse', 'HEAD', cwd=folder)}"
+    assert source in (repository / "CODING_STANDARDS.md").read_text()
 
 
 def test_a_repository_without_matts_setup_is_refused(

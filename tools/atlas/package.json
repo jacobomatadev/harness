@@ -1,5 +1,5 @@
 {
-  "name": "architecture-viewer",
+  "name": "atlas",
   "private": true,
   "type": "module",
   "prettier": {

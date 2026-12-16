@@ -1,5 +1,5 @@
 [project]
-name = "architecture-viewer"
+name = "atlas"
 version = "0"
 requires-python = "==3.14.*"
 dependencies = [
