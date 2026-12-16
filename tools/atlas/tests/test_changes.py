@@ -80,6 +80,25 @@ def test_a_program_the_base_lacks_is_marked_once(tmp_path: Path) -> None:
     assert not [module for module in app.modules if module.change]
 
 
+def test_a_value_and_a_type_of_one_name_are_unchanged_when_untouched(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "programs" / "app" / "src" / "feature").mkdir(parents=True)
+    (tmp_path / "programs" / "app" / "src" / "feature" / "mood.ts").write_text(
+        "export const Mood = { CALM: 'calm', TENSE: 'tense' } as const\n"
+        "export type Mood = (typeof Mood)[keyof typeof Mood]\n"
+    )
+    code = committed(tmp_path)
+
+    app = next(
+        program for program in described(code, "HEAD").programs if program.id == "app"
+    )
+
+    assert [
+        (symbol.name, symbol.change) for symbol in app.symbols if symbol.change
+    ] == []
+
+
 def test_the_default_branch_is_named_by_the_branch_it_points_to(tmp_path: Path) -> None:
     code = committed(tmp_path)
     git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
