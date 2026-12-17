@@ -230,10 +230,16 @@ function container(
       }}
     >
       <rect class="container-frame" style=${frame(box)} rx="14" />
-      ${chevron(true, () => {
-        send({ type: 'toggle', id: node.id })
-      })}
-      <text class="title" x=${SIZE.pad + SIZE.chevron} y="22">${node.title}</text>
+      <rect
+        class="container-head"
+        width=${box.width}
+        height=${SIZE.head}
+        rx="14"
+        @click=${clicked(send, () => {
+          send({ type: 'fold', id: node.id, folders: node.folders })
+        })}
+      />
+      <text class="title" x=${SIZE.pad} y="22">${node.title}</text>
       <text class="meta" x=${rightOfHead(box, node.module.change)} y="22" text-anchor="end">${linesOf(node.implementationLines)}${breaksOf(node.breaksInside)}</text>
       ${changeDot(box.width, node.module.change)}
     </g>
@@ -275,12 +281,13 @@ function moduleLeaf(
       @click=${clicked(send, () => {
         send(
           node.isExpandable
-            ? { type: 'open', id: node.id }
+            ? { type: 'fold', id: node.id, folders: node.folders }
             : { type: 'select', selection: { kind: 'module', id: node.id } },
         )
       })}
       @keydown=${(event: KeyboardEvent) => {
-        if (event.key === 'Enter') send({ type: 'toggle', id: node.id })
+        if (event.key === 'Enter' && node.isExpandable)
+          send({ type: 'fold', id: node.id, folders: node.folders })
       }}
       @pointerenter=${() => {
         send({ type: 'hover', id: node.id })
@@ -290,14 +297,7 @@ function moduleLeaf(
       }}
     >
       <rect class="body" style=${frame(box)} rx="12" />
-      ${
-        node.isExpandable
-          ? chevron(false, () => {
-              send({ type: 'toggle', id: node.id })
-            })
-          : nothing
-      }
-      <text class="title" x=${SIZE.pad + (node.isExpandable ? SIZE.chevron : 0)} y="22">${node.title}</text>
+      <text class="title" x=${SIZE.pad} y="22">${node.title}</text>
       ${changeDot(box.width, node.module.change)}
       ${rows(box, SIZE.head, view, send)}
       ${tagLines(box, send)}
@@ -399,15 +399,6 @@ function rowLine(
               <text class=${`row-badge-letter kind-${row.kind}`} x=${SIZE.pad + 5} y=${y - 1} text-anchor="middle">${BADGES[row.kind]}</text>
               <text class=${classes('row-text', isAbstract(row.kind) && 'abstract')} x=${SIZE.pad + 19} y=${y}>${row.text}</text>`
       }
-    </g>
-  `
-}
-
-function chevron(isOpen: boolean, toggle: () => void): SVGTemplateResult {
-  return svg`
-    <g class="chevron" @click=${stop(toggle)}>
-      <rect class="chevron-hit" x="6" y="8" width="22" height="22" rx="6" />
-      <path d=${isOpen ? 'M13 17l4 4 4-4' : 'M15 15l4 4-4 4'} transform=${isOpen ? '' : 'translate(-1,-2)'} />
     </g>
   `
 }

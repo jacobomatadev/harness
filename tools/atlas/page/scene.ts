@@ -53,6 +53,7 @@ export interface ModuleNode {
   title: string
   isExpanded: boolean
   isExpandable: boolean
+  folders: string[]
   rows: Row[]
   types: Tag[]
   needs: Tag[]
@@ -720,6 +721,10 @@ function moduleNode(
     title: titleOf(module),
     isExpanded,
     isExpandable: code.isExpandable(module),
+    folders: code
+      .within(module.id)
+      .filter((each) => code.childrenOf(each.id).length > 0)
+      .map((each) => each.id),
     rows: offered.flatMap((symbol) => operationRowsOf(code, symbol)),
     types: offered
       .filter((symbol) => TYPE_KINDS.has(symbol.kind))

@@ -36,6 +36,7 @@ export type File =
 export interface Tabs {
   activate: (index: number) => void
   close: () => void
+  edit: (path: string, line: number) => void
 }
 
 const ICONS: Readonly<Record<string, readonly [string, string]>> = {
@@ -200,6 +201,7 @@ export function editor(
   const opening = openings[shown]
   if (opening === undefined) return html``
   const file = fileOf(opening.path)
+  const marked = markedIn(file, opening)
 
   return html`<section class="editor" aria-label=${opening.path}>
     <div class="tabs" role="tablist">
@@ -214,9 +216,30 @@ export function editor(
           ? nothing
           : html`<span class="crumb symbol">${opening.symbol}</span>`
       }
+      <button
+        class="edit"
+        title="Open in your editor"
+        @click=${() => {
+          tabs.edit(opening.path, lineToEdit(file, marked))
+        }}
+      >
+        ↗
+      </button>
     </nav>
-    ${body(file, markedIn(file, opening))}
+    ${body(file, marked)}
   </section>`
+}
+
+export function lineToEdit(file: File, marked: ReadonlySet<number>): number {
+  const first = Math.min(...marked)
+  if (Number.isFinite(first)) return first
+  const lines = file.state === 'read' ? file.lines : []
+  const changed = lines.findIndex((each) => each.change !== null)
+
+  return (
+    lines.slice(Math.max(0, changed)).find((each) => each.number !== null)
+      ?.number ?? 1
+  )
 }
 
 function tab(

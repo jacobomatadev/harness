@@ -2,6 +2,7 @@ import { execFile, spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import launch from 'launch-editor'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
@@ -67,11 +68,37 @@ function files(): Plugin {
           },
         )
       })
+      server.middlewares.use('/edit', (request, response) => {
+        const asked = new URL(request.url ?? '', 'http://localhost')
+          .searchParams
+        const line = Math.max(1, Math.trunc(Number(asked.get('line'))) || 1)
+        pathOf(asked.get('path') ?? '').then(
+          (file) => {
+            const failures: string[] = []
+            launch(`${file}:${String(line)}`, (_, reason) => {
+              failures.push(reason ?? 'No editor was found to open it.')
+            })
+            response.statusCode = failures.length === 0 ? 204 : 500
+            response.end(failures.join('\n'))
+          },
+          (error: unknown) => {
+            response.statusCode = 404
+            response.end(error instanceof Error ? error.message : String(error))
+          },
+        )
+      })
     },
   }
 }
 
 async function fileOf(file: string, head: string | null): Promise<string> {
+  if (head === null) return readFile(await pathOf(file), 'utf8')
+  if (head.startsWith('-')) throw new Error(`${head} is not a revision`)
+
+  return git(await topOf(file), 'show', `${head}:${file}`)
+}
+
+async function topOf(file: string): Promise<string> {
   if (
     file === '' ||
     file.startsWith('/') ||
@@ -79,12 +106,12 @@ async function fileOf(file: string, head: string | null): Promise<string> {
     file.startsWith('../')
   )
     throw new Error(`${file} is not a file of the repository`)
-  const top =
-    REPOSITORY ?? (await git(TOOL, 'rev-parse', '--show-toplevel')).trim()
-  if (head !== null) {
-    if (head.startsWith('-')) throw new Error(`${head} is not a revision`)
-    return git(top, 'show', `${head}:${file}`)
-  }
+
+  return REPOSITORY ?? (await git(TOOL, 'rev-parse', '--show-toplevel')).trim()
+}
+
+async function pathOf(file: string): Promise<string> {
+  const top = await topOf(file)
   const listed = await git(
     top,
     'ls-files',
@@ -98,7 +125,7 @@ async function fileOf(file: string, head: string | null): Promise<string> {
   if (!listed.split('\0').includes(file))
     throw new Error(`${file} is not a file of the repository`)
 
-  return readFile(path.join(top, file), 'utf8')
+  return path.join(top, file)
 }
 
 async function git(folder: string, ...command: string[]): Promise<string> {

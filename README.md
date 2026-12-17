@@ -16,6 +16,8 @@ To open it in Claude Code's preview, `/setup-harness` adds [`tools/atlas/launch.
 
 To review a proposal, write it as interfaces in code and add `#lens=changes` to the URL the preview opened, `http://localhost:4410` unless another session holds that port: it draws only what the copy changes, each changed file closed with its interface in colour, and frames it. `?head=<revision>` before the hash draws a branch or commit instead of the copy, so alternatives on their own branches open side by side. The hash also takes `lens=model`, `open=<ids>` and `module=<id>`; changing it reads the code again.
 
+Its code reader opens a file in the editor that is running, or in the one `LAUNCH_EDITOR` names, at the line it shows.
+
 `tools/atlas/snapshot --help` prints the drawing for a chat instead.
 
 ## Requirements

@@ -58,8 +58,8 @@ export function legend(): TemplateResult {
         </li>
       </ul>
       <p class="hint">
-        Click a module to open it; double-click anything to read its code beside
-        the map, which then follows each click. The chevron closes a module.
+        Click a module to open it down to its files, and its header to close it;
+        double-click anything to read its code, which then follows each click.
       </p>
     </section>
   `
