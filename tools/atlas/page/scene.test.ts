@@ -233,6 +233,7 @@ describe('the changes lens', () => {
           app,
         ],
         base: 'origin/main',
+        since: null,
       }),
     )
 
@@ -261,6 +262,7 @@ describe('the changes lens', () => {
           },
         ],
         base: 'origin/main',
+        since: null,
       }),
       'b:src.core.member',
     )
@@ -283,6 +285,7 @@ describe('the changes lens', () => {
           },
         ],
         base: 'origin/main',
+        since: null,
       }),
     )
 
@@ -407,6 +410,7 @@ describe('a broken rule of the model', () => {
         ),
       })),
       base: 'origin/main',
+      since: null,
     })
     const cardIn = (lens: 'model' | 'changes', expanded: ReadonlySet<string>) =>
       nodes(

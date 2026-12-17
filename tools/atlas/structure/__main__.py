@@ -134,5 +134,6 @@ else:
                 here,
                 _described_at(since, root),
                 f"{_named(arguments.base, root)} · {since[:7]}",
+                since,
             ).model_dump_json()
         )

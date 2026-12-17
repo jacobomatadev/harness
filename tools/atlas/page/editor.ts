@@ -1,3 +1,4 @@
+import { diffArrays } from 'diff'
 import { html, nothing, type TemplateResult } from 'lit-html'
 import type { Source } from '../structure/document.ts'
 import type { Arrow, Code } from './scene.ts'
@@ -16,9 +17,20 @@ export interface Token {
   isItalic: boolean
 }
 
+export interface Line {
+  tokens: readonly Token[]
+  number: number | null
+  change: 'added' | 'removed' | null
+}
+
+export interface Version {
+  text: string
+  tokens: readonly (readonly Token[])[]
+}
+
 export type File =
   | { state: 'reading' }
-  | { state: 'read'; lines: readonly (readonly Token[])[] }
+  | { state: 'read'; lines: readonly Line[] }
   | { state: 'failed'; reason: string }
 
 export interface Tabs {
@@ -134,17 +146,48 @@ export function languageOf(path: string): string {
   return /\.([^./]+)$/.exec(path)?.[1] ?? ''
 }
 
+export function compared(before: Version | null, after: Version): Line[] {
+  if (before === null)
+    return after.tokens.map((tokens, index) => ({
+      tokens,
+      number: index + 1,
+      change: null,
+    }))
+  let old = 0
+  let now = 0
+  const taken = (change: Line['change']): Line => {
+    if (change === 'removed')
+      return { tokens: before.tokens[old++] ?? [], number: null, change }
+    if (change === null) old++
+    now++
+
+    return { tokens: after.tokens[now - 1] ?? [], number: now, change }
+  }
+
+  return diffArrays(textLines(before), textLines(after)).flatMap((part) =>
+    Array.from({ length: part.value.length }, () =>
+      taken(part.added ? 'added' : part.removed ? 'removed' : null),
+    ),
+  )
+}
+
+function textLines(version: Version): string[] {
+  return version.tokens.length === 0 ? [] : version.text.split('\n')
+}
+
 export function markedIn(file: File, opening: Opening): ReadonlySet<number> {
   if (opening.lines.length > 0 || opening.find === '' || file.state !== 'read')
     return new Set(opening.lines)
-  const index = file.lines.findIndex((tokens) =>
-    tokens
-      .map((token) => token.content)
-      .join('')
-      .includes(opening.find),
+  const found = file.lines.find(
+    (each) =>
+      each.change !== 'removed' &&
+      each.tokens
+        .map((token) => token.content)
+        .join('')
+        .includes(opening.find),
   )
 
-  return new Set(index === -1 ? [] : [index + 1])
+  return new Set(found?.number == null ? [] : [found.number])
 }
 
 export function editor(
@@ -218,18 +261,21 @@ function body(file: File, marked: ReadonlySet<number>): TemplateResult {
       </div>`
     case 'read':
       return html`<div class="code" tabindex="0">
-        ${file.lines.map((tokens, index) => line(tokens, index + 1, marked))}
+        ${file.lines.map((each) => line(each, marked))}
       </div>`
   }
 }
 
 function line(
-  tokens: readonly Token[],
-  number: number,
+  { tokens, number, change }: Line,
   marked: ReadonlySet<number>,
 ): TemplateResult {
-  return html`<div class=${`code-line ${marked.has(number) ? 'marked' : ''}`}>
-    <span class="line-number">${number}</span
+  const isMarked = number !== null && marked.has(number)
+
+  return html`<div
+    class=${`code-line ${isMarked ? 'marked' : ''} ${change === null ? '' : `is-${change}`}`}
+  >
+    <span class="line-number">${number ?? ''}</span
     ><span class="line-text"
       >${tokens.map(
         (token) =>

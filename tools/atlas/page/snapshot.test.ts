@@ -102,6 +102,7 @@ describe('the snapshot', () => {
         app,
       ],
       base: 'origin/main',
+      since: null,
     })
     const view = {
       ...START,

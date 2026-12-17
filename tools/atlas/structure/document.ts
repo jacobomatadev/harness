@@ -14,6 +14,7 @@ export type RelationKind =
 export interface Structure {
   programs: Program[]
   base: string | null
+  since: string | null
 }
 export interface Program {
   id: string

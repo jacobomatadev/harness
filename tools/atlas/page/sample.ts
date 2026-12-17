@@ -231,11 +231,13 @@ export const requesting = new Code({
     },
   ],
   base: null,
+  since: null,
 } satisfies Structure)
 
 export const code = new Code({
   programs: [backend, app],
   base: null,
+  since: null,
 } satisfies Structure)
 
 export const ported = new Code({
@@ -319,6 +321,7 @@ export const ported = new Code({
     },
   ],
   base: null,
+  since: null,
 } satisfies Structure)
 
 const layered: Program = {
@@ -409,6 +412,7 @@ const layered: Program = {
 export const features = new Code({
   programs: [layered],
   base: null,
+  since: null,
 } satisfies Structure)
 
 export const unshaped = new Code({
@@ -421,6 +425,7 @@ export const unshaped = new Code({
     },
   ],
   base: null,
+  since: null,
 } satisfies Structure)
 
 export const misnamed = new Code({
@@ -442,4 +447,5 @@ export const misnamed = new Code({
     },
   ],
   base: null,
+  since: null,
 } satisfies Structure)

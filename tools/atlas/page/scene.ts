@@ -144,6 +144,7 @@ export class Code {
   readonly symbols: ReadonlyMap<string, Symbol>
   readonly programs: readonly Program[]
   readonly base: string | null
+  readonly since: string | null
   readonly rules: readonly Rule[]
   readonly dependencies: readonly Dependency[]
   readonly relations: readonly Relation[]
@@ -157,6 +158,7 @@ export class Code {
   constructor(structure: Structure) {
     this.programs = structure.programs
     this.base = structure.base
+    this.since = structure.since
     this.rules = structure.programs.flatMap((program) => program.rules)
     this.dependencies = structure.programs.flatMap(
       (program) => program.dependencies,
