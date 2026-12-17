@@ -31,7 +31,6 @@ export const SIZE = {
   tagLabel: 46,
   tagGap: 5,
   badge: 20,
-  chevron: 18,
   maxWidth: 280,
   minWidth: 148,
   maxRows: 6,
@@ -522,7 +521,6 @@ function moduleSizes(node: ModuleNode, measure: Measure): [string, Sized][] {
           ),
       ),
       measure(node.title, 'title') +
-        SIZE.chevron +
         SIZE.pad * 2 +
         24 +
         metaWidth +
@@ -788,7 +786,6 @@ function elkNode(
           linesOf(node.implementationLines) + withBreaks(node.breaksInside),
           'foot',
         ) +
-        SIZE.chevron +
         SIZE.pad * 2 +
         28
       return {

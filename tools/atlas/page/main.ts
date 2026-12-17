@@ -149,7 +149,7 @@ function send(action: Action): void {
 
 async function sent(action: Action): Promise<void> {
   view = reduce(view, action)
-  if (action.type === 'select' || action.type === 'open') active = 0
+  if (action.type === 'select' || action.type === 'fold') active = 0
   if (action.type !== 'hover')
     window.history.replaceState(null, '', `#${toHash(view)}`)
   await update()
@@ -497,8 +497,17 @@ function panel(opened: readonly Opening[]): TemplateResult | typeof nothing {
           close: () => {
             send({ type: 'select', selection: null })
           },
+          edit: (path, line) => {
+            void edited(path, line)
+          },
         })}
       </aside>`
+}
+
+async function edited(path: string, line: number): Promise<void> {
+  const asked = new URLSearchParams({ path, line: String(line) })
+  const response = await fetch(`/edit?${asked.toString()}`)
+  if (!response.ok) window.alert(await response.text())
 }
 
 function fileOf(path: string): File {

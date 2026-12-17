@@ -645,25 +645,14 @@ pre {
   fill: var(--ink-3);
 }
 
-.chevron {
+.container-head {
+  fill: transparent;
   cursor: pointer;
 }
 
-.chevron-hit {
-  fill: transparent;
-  transition: fill 160ms var(--ease);
-}
-
-.chevron:hover .chevron-hit {
-  fill: var(--surface-3);
-}
-
-.chevron path {
-  fill: none;
-  stroke: var(--ink-2);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.container > .title,
+.container > .meta {
+  pointer-events: none;
 }
 
 .dot.added {
@@ -1239,6 +1228,24 @@ pre {
   background: #3994bcb3;
 }
 
+@media (width < 1200px) {
+  .stage.has-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage.has-editor .editor-panel {
+    position: absolute;
+    inset: 0;
+    width: auto !important;
+    max-width: none;
+    border-left: 0;
+  }
+
+  .stage.has-editor .sash {
+    display: none;
+  }
+}
+
 .editor {
   display: flex;
   flex: 1;
@@ -1322,6 +1329,22 @@ pre {
   color: var(--editor-muted);
   font-size: 12.5px;
   white-space: nowrap;
+}
+
+.editor .edit {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--editor-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editor .edit:hover {
+  background: var(--editor-border);
+  color: var(--editor-ink);
 }
 
 .editor .crumb + .crumb::before {

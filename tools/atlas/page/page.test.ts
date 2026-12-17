@@ -116,7 +116,7 @@ describe('the drawn map', () => {
     click('api', 2)
 
     expect(asked).toEqual([
-      { type: 'open', id: 'b:src.core' },
+      { type: 'fold', id: 'b:src.core', folders: [] },
       { type: 'select', selection: { kind: 'module', id: 'b:src.api' } },
       { type: 'read', selection: null },
     ])
@@ -219,6 +219,7 @@ describe('the code beside it', () => {
 
   it('shows the file in a tab under its path, marks the rule where it is named and closes', () => {
     const closed: string[] = []
+    const edited: [string, number][] = []
     const token = (content: string): Token[] => [
       { content, color: '#bbbebf', isItalic: false },
     ]
@@ -244,6 +245,7 @@ describe('the code beside it', () => {
         {
           activate: () => undefined,
           close: () => closed.push('closed'),
+          edit: (path, line) => edited.push([path, line]),
         },
       ),
       panel,
@@ -256,11 +258,14 @@ describe('the code beside it', () => {
       'features',
     ])
     expect(texts(panel, '.code-line.marked .line-number')).toEqual(['2'])
+    panel.querySelector<HTMLButtonElement>('.edit')?.click()
+    expect(edited).toEqual([['backend/pyproject.toml', 2]])
     panel.querySelector<HTMLButtonElement>('.tab-close')?.click()
     expect(closed).toEqual(['closed'])
   })
 
   it('shows what the copy changed against the base, numbering only the lines it keeps', () => {
+    const edited: [string, number][] = []
     const version = (text: string) => ({
       text,
       tokens: text
@@ -288,7 +293,11 @@ describe('the code beside it', () => {
             ),
           ),
         }),
-        { activate: () => undefined, close: () => undefined },
+        {
+          activate: () => undefined,
+          close: () => undefined,
+          edit: (path, line) => edited.push([path, line]),
+        },
       ),
       panel,
     )
@@ -305,6 +314,8 @@ describe('the code beside it', () => {
       ['code-line is-added', '3', 'copy.due(days)'],
       ['code-line', '4', ''],
     ])
+    panel.querySelector<HTMLButtonElement>('.edit')?.click()
+    expect(edited).toEqual([['backend/src/core/member.py', 1]])
   })
 
   it('shows a file the base lacks as added whole', () => {

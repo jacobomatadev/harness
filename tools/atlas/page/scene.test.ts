@@ -3,6 +3,7 @@ import {
   app,
   backend,
   code,
+  module,
   misnamed,
   ported,
   requesting,
@@ -38,6 +39,38 @@ function arrows(scene: Scene): string[][] {
 }
 
 describe('the map', () => {
+  it('tells each module the folders inside it, so one click opens it down to its files', () => {
+    const nested = new Code({
+      programs: [
+        {
+          ...backend,
+          modules: [
+            module('b:src', null),
+            module('b:src.areas', 'b:src'),
+            module('b:src.areas.books', 'b:src.areas'),
+            module('b:src.areas.books.shelf', 'b:src.areas.books', {
+              kind: 'file',
+            }),
+            module('b:src.areas.loans', 'b:src.areas', { kind: 'file' }),
+          ],
+          symbols: [],
+          dependencies: [],
+          relations: [],
+          rules: [],
+        },
+      ],
+      base: null,
+      since: null,
+    })
+    const areas = nodes(sceneOf(nested, START)).find(
+      (node) => node.id === 'b:src.areas',
+    )
+
+    expect(areas?.kind === 'module' && areas.folders).toEqual([
+      'b:src.areas.books',
+    ])
+  })
+
   it('starts with each program and its modules, without the root package', () => {
     expect(ids(sceneOf(code, START))).toEqual([
       'backend',

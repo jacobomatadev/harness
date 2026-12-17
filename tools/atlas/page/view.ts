@@ -24,7 +24,7 @@ export interface View {
 
 export type Action =
   | { type: 'toggle'; id: string }
-  | { type: 'open'; id: string }
+  | { type: 'fold'; id: string; folders: readonly string[] }
   | { type: 'select'; selection: Selection | null }
   | { type: 'read'; selection: Selection | null }
   | { type: 'lens'; lens: Lens; expanded: ReadonlySet<string> }
@@ -46,10 +46,10 @@ export function reduce(view: View, action: Action): View {
   switch (action.type) {
     case 'toggle':
       return { ...view, expanded: flipped(view.expanded, action.id) }
-    case 'open':
+    case 'fold':
       return {
         ...picked(view, { kind: 'module', id: action.id }, view.isReading),
-        expanded: new Set([...view.expanded, action.id]),
+        expanded: folded(view.expanded, action.id, action.folders),
       }
     case 'select':
       return picked(view, action.selection, view.isReading)
@@ -91,6 +91,14 @@ function read(view: View, selection: Selection | null): View {
 
 function switched(open: Menu | null, asked: Menu): Menu | null {
   return open === asked ? null : asked
+}
+
+function folded(
+  ids: ReadonlySet<string>,
+  id: string,
+  folders: readonly string[],
+): Set<string> {
+  return ids.has(id) ? flipped(ids, id) : new Set([...ids, id, ...folders])
 }
 
 function flipped(ids: ReadonlySet<string>, id: string): Set<string> {

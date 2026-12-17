@@ -43,8 +43,25 @@ describe('the view', () => {
     expect(fromHash(`#${toHash(view)}`)).toEqual(view)
   })
 
+  it('opens a module down to its files, and closes it alone, keeping it picked', () => {
+    const opened = reduce(START, {
+      type: 'fold',
+      id: 'areas',
+      folders: ['areas.books', 'areas.books.shelf'],
+    })
+    const closed = reduce(opened, { type: 'fold', id: 'areas', folders: [] })
+
+    expect([...opened.expanded]).toEqual([
+      'areas',
+      'areas.books',
+      'areas.books.shelf',
+    ])
+    expect([...closed.expanded]).toEqual(['areas.books', 'areas.books.shelf'])
+    expect(closed.selection).toEqual({ kind: 'module', id: 'areas' })
+  })
+
   it('opens a module in one click, and shows its code only on a second', () => {
-    const opened = reduce(START, { type: 'open', id: 'core' })
+    const opened = reduce(START, { type: 'fold', id: 'core', folders: [] })
     const read = reduce(opened, { type: 'read', selection: null })
     const next = reduce(read, {
       type: 'select',
