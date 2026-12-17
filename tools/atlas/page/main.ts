@@ -6,11 +6,13 @@ import { html, nothing, render, type TemplateResult } from 'lit-html'
 import type { Structure } from '../structure/document.ts'
 import { canvasClassOf, drawing } from './draw.ts'
 import {
+  compared,
   editor,
   languageOf,
   openingsOf,
   type File,
   type Opening,
+  type Version,
 } from './editor.ts'
 import { tokensOf } from './highlight.ts'
 import { loudArea, placed, type Font, type Placed } from './layout.ts'
@@ -510,22 +512,33 @@ function fileOf(path: string): File {
 }
 
 async function load(path: string): Promise<void> {
-  const asked = new URLSearchParams({ path })
   const head = new URLSearchParams(window.location.search).get('head')
-  if (head !== null) asked.set('head', head)
+  const since = reading.state === 'read' ? reading.code.since : null
   try {
-    const response = await fetch(`/file?${asked.toString()}`)
-    const text = await response.text()
-    files.set(
-      path,
-      response.ok
-        ? { state: 'read', lines: await tokensOf(text, languageOf(path)) }
-        : { state: 'failed', reason: text },
-    )
+    const [after, before] = await Promise.all([
+      versionOf(path, head),
+      since === null
+        ? null
+        : versionOf(path, since).catch(() => ({ text: '', tokens: [] })),
+    ])
+    files.set(path, { state: 'read', lines: compared(before, after) })
   } catch (error) {
-    files.set(path, { state: 'failed', reason: String(error) })
+    files.set(path, {
+      state: 'failed',
+      reason: error instanceof Error ? error.message : String(error),
+    })
   }
   paint()
+}
+
+async function versionOf(path: string, at: string | null): Promise<Version> {
+  const asked = new URLSearchParams({ path })
+  if (at !== null) asked.set('head', at)
+  const response = await fetch(`/file?${asked.toString()}`)
+  const text = await response.text()
+  if (!response.ok) throw new Error(text)
+
+  return { text, tokens: await tokensOf(text, languageOf(path)) }
 }
 
 function reveal(): void {
@@ -535,7 +548,11 @@ function reveal(): void {
   const key = `${toHash(view)} ${String(active)}`
   if (code === null || key === shownAt) return
   shownAt = key
-  const marked = code.querySelector<HTMLElement>('.code-line.marked')
+  const marked =
+    code.querySelector<HTMLElement>('.code-line.marked') ??
+    code.querySelector<HTMLElement>(
+      '.code-line.is-added, .code-line.is-removed',
+    )
   code.scrollTop =
     marked === null ? 0 : marked.offsetTop - code.clientHeight / 3
 }

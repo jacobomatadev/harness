@@ -56,6 +56,7 @@ def test_a_draft_is_marked_against_the_commit_it_starts_from(tmp_path: Path) -> 
     book = next(symbol for symbol in backend.symbols if symbol.name == "Book")
 
     assert structure.base == f"HEAD · {git(tmp_path, 'rev-parse', '--short=7', 'HEAD')}"
+    assert structure.since == git(tmp_path, "rev-parse", "HEAD")
     assert (book.change, [(field.name, field.change) for field in book.fields]) == (
         "changed",
         [("pages", "changed"), ("cover", None), ("edition", "added")],

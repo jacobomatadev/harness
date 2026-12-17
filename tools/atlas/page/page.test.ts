@@ -2,7 +2,7 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 import { render } from 'lit-html'
 import { describe, expect, it } from 'vitest'
 import { drawing } from './draw.ts'
-import { editor, openingsOf, type Token } from './editor.ts'
+import { compared, editor, openingsOf, type Token } from './editor.ts'
 import { placed, rowMiddle, SIZE, type Placed } from './layout.ts'
 import {
   backend,
@@ -160,6 +160,7 @@ describe('the code beside it', () => {
         },
       ],
       base: null,
+      since: null,
     })
 
     expect(
@@ -202,6 +203,7 @@ describe('the code beside it', () => {
         },
       ],
       base: null,
+      since: null,
     })
 
     expect(openingsOf(broken, { kind: 'rule', id: 'b:features' }, [])).toEqual([
@@ -234,7 +236,10 @@ describe('the code beside it', () => {
         0,
         () => ({
           state: 'read',
-          lines: [token('[tool.importlinter]'), token('name = "features"')],
+          lines: compared(null, {
+            text: '[tool.importlinter]\nname = "features"',
+            tokens: [token('[tool.importlinter]'), token('name = "features"')],
+          }),
         }),
         {
           activate: () => undefined,
@@ -253,6 +258,65 @@ describe('the code beside it', () => {
     expect(texts(panel, '.code-line.marked .line-number')).toEqual(['2'])
     panel.querySelector<HTMLButtonElement>('.tab-close')?.click()
     expect(closed).toEqual(['closed'])
+  })
+
+  it('shows what the copy changed against the base, numbering only the lines it keeps', () => {
+    const version = (text: string) => ({
+      text,
+      tokens: text
+        .split('\n')
+        .map((content) => [{ content, color: '#bbbebf', isItalic: false }]),
+    })
+    const panel = document.createElement('aside')
+    render(
+      editor(
+        [
+          {
+            path: 'backend/src/core/member.py',
+            lines: [],
+            symbol: '',
+            find: '',
+          },
+        ],
+        0,
+        () => ({
+          state: 'read',
+          lines: compared(
+            version('def lend(copy):\n    copy.out()\n'),
+            version(
+              'def lend(copy, days):\n    copy.out()\n    copy.due(days)\n',
+            ),
+          ),
+        }),
+        { activate: () => undefined, close: () => undefined },
+      ),
+      panel,
+    )
+    const lines = [...panel.querySelectorAll('.code-line')].map((each) => [
+      each.className.replace(/\s+/g, ' ').trim(),
+      texts(each, '.line-number')[0],
+      texts(each, '.line-text')[0],
+    ])
+
+    expect(lines).toEqual([
+      ['code-line is-removed', '', 'def lend(copy):'],
+      ['code-line is-added', '1', 'def lend(copy, days):'],
+      ['code-line', '2', 'copy.out()'],
+      ['code-line is-added', '3', 'copy.due(days)'],
+      ['code-line', '4', ''],
+    ])
+  })
+
+  it('shows a file the base lacks as added whole', () => {
+    expect(
+      compared(
+        { text: '', tokens: [] },
+        { text: 'a\nb', tokens: [[], []] },
+      ).map((line) => [line.number, line.change]),
+    ).toEqual([
+      [1, 'added'],
+      [2, 'added'],
+    ])
   })
 })
 
@@ -314,6 +378,7 @@ describe('an arrow into a closed module', () => {
         },
       ],
       base: null,
+      since: null,
     })
     const placement = await placed(
       sceneOf(crowded, START),
@@ -364,6 +429,7 @@ describe('the arrows of a module', () => {
               },
             ],
       base: null,
+      since: null,
     })
     const placement = await placed(sceneOf(shared, START), new ELK(), measure, {
       isNested: false,
@@ -441,6 +507,7 @@ describe('an arrow that uses several rows', () => {
         },
       ],
       base: null,
+      since: null,
     })
     const placement = await placed(
       sceneOf(several, START),
@@ -550,6 +617,7 @@ describe('a file', () => {
         },
       ],
       base: null,
+      since: null,
     })
     const placement = await placed(sceneOf(wide, START), new ELK(), measure, {
       isNested: false,

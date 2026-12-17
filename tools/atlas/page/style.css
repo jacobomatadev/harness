@@ -1371,6 +1371,26 @@ pre {
   color: var(--editor-ink);
 }
 
+.editor .code-line.is-added {
+  background: rgb(115 201 145 / 0.13);
+}
+
+.editor .code-line.is-added .line-number {
+  box-shadow: inset -3px 0 #73c991;
+}
+
+.editor .code-line.is-removed {
+  background: rgb(255 255 255 / 0.035);
+}
+
+.editor .code-line.is-removed .line-number {
+  box-shadow: inset -3px 0 #8c8c8c;
+}
+
+.editor .code-line.is-removed .line-text {
+  opacity: 0.5;
+}
+
 .editor .line-text {
   padding-right: 24px;
   white-space: pre;

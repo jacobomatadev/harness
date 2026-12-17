@@ -141,3 +141,4 @@ class Program(Identity):
 class Structure(_Written):
     programs: list[Program]
     base: str | None = None
+    since: str | None = None

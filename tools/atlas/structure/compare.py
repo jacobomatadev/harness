@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from pydantic import BaseModel
 
 
-def compare(here: Structure, base: Structure, base_name: str) -> Structure:
+def compare(here: Structure, base: Structure, base_name: str, since: str) -> Structure:
     before = {program.id: program for program in base.programs}
     now = {program.id for program in here.programs}
     return Structure(
@@ -34,6 +34,7 @@ def compare(here: Structure, base: Structure, base_name: str) -> Structure:
             if program.id not in now
         ],
         base=base_name,
+        since=since,
     )
 
 
