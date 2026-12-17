@@ -2,7 +2,13 @@ import { select } from 'd3-selection'
 import 'd3-transition'
 import { zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from 'd3-zoom'
 import ELK from 'elkjs/lib/elk.bundled.js'
-import { html, nothing, render, type TemplateResult } from 'lit-html'
+import {
+  html,
+  nothing,
+  render,
+  type SVGTemplateResult,
+  type TemplateResult,
+} from 'lit-html'
 import type { Structure } from '../structure/document.ts'
 import { canvasClassOf, drawing } from './draw.ts'
 import {
@@ -15,6 +21,7 @@ import {
   type Version,
 } from './editor.ts'
 import { tokensOf } from './highlight.ts'
+import { CHECK, COLLAPSE, EXPAND, FIT, HELP, REFRESH } from './icons.ts'
 import { loudArea, placed, type Font, type Placed } from './layout.ts'
 import { legend, rules } from './menus.ts'
 import {
@@ -402,53 +409,70 @@ function tools(code: Code | null, changes: number): TemplateResult {
 
   return html`<div class="tools">
     ${onlyChanges(changes)} ${code === null ? nothing : rulesChip(code)}
-    <button
-      class=${`round ${view.menu === 'legend' ? 'on' : ''}`}
-      title="How to read it"
-      @click=${() => {
-        send({ type: 'menu', menu: 'legend' })
-      }}
-    >
-      ?
-    </button>
-    ${
-      readAt === null
-        ? nothing
-        : html`<span class="read-at">read at ${TIME.format(readAt)}</span>`
-    }
-    ${code === null ? nothing : expandAll(code)}
-    <button
-      @click=${() => {
+    <div class="actions" role="group" aria-label="View">
+      ${code === null ? nothing : expandAll(code)}
+      ${iconButton('Fit (F)', FIT, () => {
         fit(true)
-      }}
-      title="Fit (F)"
-    >
-      Fit
-    </button>
-    <button class=${isReading ? 'busy' : ''} @click=${() => void read()}>
-      ${isReading ? 'Reading…' : 'Refresh'}
-    </button>
+      })}
+      ${iconButton(
+        isReading
+          ? 'Reading…'
+          : `Refresh${readAt === null ? '' : `: read at ${TIME.format(readAt)}`}`,
+        REFRESH,
+        () => void read(),
+        isReading ? 'busy' : '',
+      )}
+    </div>
+    ${iconButton(
+      'How to read it',
+      HELP,
+      () => {
+        send({ type: 'menu', menu: 'legend' })
+      },
+      view.menu === 'legend' ? 'on' : '',
+    )}
   </div>`
 }
 
 function expandAll(code: Code): TemplateResult {
-  return html`<button
-    @click=${() => {
+  const isExpanded = isAllExpanded(code)
+
+  return iconButton(
+    isExpanded ? 'Collapse all' : 'Expand all',
+    isExpanded ? COLLAPSE : EXPAND,
+    () => {
       expandOrCollapse(code)
-    }}
+    },
+  )
+}
+
+function iconButton(
+  label: string,
+  icon: TemplateResult | SVGTemplateResult,
+  act: () => void,
+  state = '',
+): TemplateResult {
+  return html`<button
+    class=${`icon-button ${state}`}
+    title=${label}
+    aria-label=${label}
+    @click=${act}
   >
-    ${isAllExpanded(code) ? 'Collapse all' : 'Expand all'}
+    ${icon}
   </button>`
 }
 
 function rulesChip(code: Code): TemplateResult {
+  const isKept = code.rules.every((rule) => rule.is_kept)
+
   return html`<button
-    class=${`rules-chip ${code.rules.every((rule) => rule.is_kept) ? 'kept' : 'broken'} ${view.menu === 'rules' ? 'on' : ''}`}
+    class=${`rules-chip ${isKept ? 'kept' : 'broken'} ${view.menu === 'rules' ? 'on' : ''}`}
+    aria-pressed=${view.menu === 'rules'}
     @click=${() => {
       send({ type: 'menu', menu: 'rules' })
     }}
   >
-    ${rulesOf(code.rules)}
+    ${isKept ? CHECK : nothing}${rulesOf(code.rules)}
   </button>`
 }
 

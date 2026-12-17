@@ -1,6 +1,7 @@
 import { diffArrays } from 'diff'
 import { html, nothing, type TemplateResult } from 'lit-html'
 import type { Source } from '../structure/document.ts'
+import { CLOSE, EDIT } from './icons.ts'
 import type { Arrow, Code } from './scene.ts'
 import type { Selection } from './view.ts'
 
@@ -219,11 +220,12 @@ export function editor(
       <button
         class="edit"
         title="Open in your editor"
+        aria-label="Open in your editor"
         @click=${() => {
           tabs.edit(opening.path, lineToEdit(file, marked))
         }}
       >
-        ↗
+        ${EDIT}
       </button>
     </nav>
     ${body(file, marked)}
@@ -264,12 +266,13 @@ function tab(
     <button
       class="tab-close"
       title="Close (Esc)"
+      aria-label="Close (Esc)"
       @click=${(event: Event) => {
         event.stopPropagation()
         tabs.close()
       }}
     >
-      ×
+      ${CLOSE}
     </button>
   </div>`
 }

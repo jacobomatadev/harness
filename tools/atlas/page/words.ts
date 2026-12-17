@@ -52,7 +52,7 @@ export function rulesOf(rules: readonly Pick<Rule, 'is_kept'>[]): string {
   if (broken > 0)
     return broken === 1 ? '1 rule broken' : `${String(broken)} rules broken`
 
-  return `✓ ${String(rules.length)} rules kept`
+  return `${String(rules.length)} rules kept`
 }
 
 export function portOf(label: string, owner: string): string {
