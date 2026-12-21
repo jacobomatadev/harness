@@ -3,7 +3,7 @@ name: expert-consensus
 description: What the experts recommend. Use before any software design decision, passing the problem and a real case, never your solution.
 context: fork
 agent: Explore
-model: fable
+model: claude-opus-5-6
 effort: medium
 background: false
 ---
