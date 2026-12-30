@@ -4,14 +4,18 @@ import subprocess
 import sys
 from collections import defaultdict
 from contextlib import contextmanager, redirect_stdout
+from copy import deepcopy
 from itertools import takewhile
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING, Any
 
 import griffe
 import importlinter.api
 from importlinter.application import use_cases
+from importlinter.application.contract_utils import AlertLevel
 from importlinter.application.user_options import UserOptions
+from importlinter.contracts.acyclic_siblings import AcyclicSiblingsContract
 from importlinter.contracts.layers import Layer, LayersContract
 from importlinter.domain import fields, helpers
 from importlinter.domain.imports import Module as Named
@@ -72,6 +76,7 @@ OWN_RULES = Path(__file__).with_name("own_rules.py")
 ENVIRONMENT = Path(".venv") / "bin" / "python"
 UNNAMED_OPTIONS = frozenset({"name", "type", "id"})
 HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
+IMPORTING = Lock()
 ONE = ""
 OPTIONAL = "0..1"
 MANY = "*"
@@ -83,6 +88,11 @@ type Callee = griffe.Class | griffe.Function
 
 
 def read(folder: Path, identity: Identity) -> Program:
+    with IMPORTING:
+        return _read(folder, identity)
+
+
+def _read(folder: Path, identity: Identity) -> Program:
     configured = UserOptions(
         **importlinter.api.read_configuration(str(folder / CONFIGURATION))
     )
@@ -115,7 +125,15 @@ def read(folder: Path, identity: Identity) -> Program:
         for module, level in _levels(contract).items()
     }
     forbidden = _forbidden(
-        code, report.graph, [each for each, _ in checks], roots, set(levels)
+        code,
+        deepcopy(report.graph),
+        [
+            contract
+            for contract, _ in checks
+            if not isinstance(contract, AcyclicSiblingsContract)
+        ],
+        roots,
+        set(levels),
     )
     return Program(
         **identity.model_dump(),
@@ -852,6 +870,8 @@ def _forbidden(
         for module in ours
         if module.rpartition(".")[0] in roots or module in levelled
     ]
+    for contract in contracts:
+        vars(contract)["unmatched_ignore_imports_alerting"] = AlertLevel.NONE
     found: list[Forbidden] = []
     for source in sources:
         for target in ours:

@@ -42,7 +42,8 @@ ignore = [
 # the rules a program defines itself run in its own environment.
 "structure/python.py" = ["SLF001", "S603"]
 # Reading a checkout means running git and node, as the person who opens the viewer would.
-"structure/__main__.py" = ["S603", "S607"]
+"structure/__main__.py" = ["S603"]
+"structure/tree.py" = ["S603", "S607"]
 "structure/typescript.py" = ["S603", "S607"]
 "tests/**" = ["INP001", "PLR2004", "S101", "S603", "S607"]
 
@@ -53,7 +54,7 @@ root_packages = ["structure"]
 name = "The command composes, describing reads the code, the document knows nothing else"
 type = "layers"
 containers = ["structure"]
-layers = ["__main__", "describe | compare", "python | typescript", "document"]
+layers = ["__main__", "tree", "describe | compare | kept", "python | typescript", "document"]
 
 [tool.mypy]
 strict = true

@@ -14,6 +14,11 @@ module.exports = {
       { path: '^page/' },
     ),
     rule(
+      'the-page-lays-out-in-a-worker',
+      { path: '^page/', pathNot: '^page/print\\.ts$|\\.test\\.ts$' },
+      { path: 'elkjs/lib/(elk\\.bundled|main)' },
+    ),
+    rule(
       'nothing-imports-the-composition-root',
       {},
       { path: '^page/main\\.ts$' },

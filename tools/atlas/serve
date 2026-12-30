@@ -5,4 +5,6 @@ VIEWER_REPOSITORY=$(git rev-parse --show-toplevel)
 export VIEWER_REPOSITORY
 cd "$(dirname "$0")"
 ./install
-exec npx vite --port "${1:-4410}" --strictPort
+[ -f dist/index.html ] && [ -z "$(find page vite.config.ts package-lock.json -newer dist/index.html)" ] ||
+  npx vite build --logLevel warn
+exec npx vite preview --port "${1:-4410}" --strictPort
