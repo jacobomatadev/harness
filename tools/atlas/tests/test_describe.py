@@ -533,3 +533,41 @@ def test_a_program_tells_the_routes_it_serves_and_the_ones_it_requests(
         6,
         "GET /members/{id}",
     )
+
+
+IGNORING = {
+    "pyproject.toml": """
+[tool.importlinter]
+root_packages = ["src"]
+
+[[tool.importlinter.contracts]]
+name = "Dependencies point one way"
+type = "layers"
+containers = ["src"]
+layers = ["main", "core"]
+ignore_imports = ["src.core -> src.main"]
+
+[[tool.importlinter.contracts]]
+name = "No cycles"
+type = "acyclic_siblings"
+ancestors = ["src"]
+ignore_imports = ["src.core -> src.main"]
+""",
+    "src/__init__.py": "",
+    "src/main.py": "import src.core\n",
+    "src/core.py": "import src.main\n",
+    "src/extra.py": "",
+}
+
+
+def test_an_import_the_rules_ignore_is_drawn_and_breaks_nothing(
+    tmp_path: Path,
+) -> None:
+    written(tmp_path / "backend", IGNORING)
+
+    backend = program(describe(tmp_path), "backend")
+
+    assert ("backend:src.core", "backend:src.main", []) in [
+        (each.source, each.target, each.breaks) for each in backend.dependencies
+    ]
+    assert all(rule.is_kept for rule in backend.rules)

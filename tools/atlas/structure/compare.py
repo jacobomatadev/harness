@@ -39,16 +39,12 @@ def compare(here: Structure, base: Structure, base_name: str, since: str) -> Str
 
 
 def _program(here: Program, old: Program) -> Program:
+    declared = {_by_declaration(each): each for each in old.symbols}
     return here.model_copy(
         update={
             "modules": _marked(here.modules, old.modules, _by_id, _same_module),
             "symbols": [
-                _symbol(
-                    symbol,
-                    {_by_declaration(each): each for each in old.symbols}.get(
-                        _by_declaration(symbol)
-                    ),
-                )
+                _symbol(symbol, declared.get(_by_declaration(symbol)))
                 for symbol in _marked(
                     here.symbols, old.symbols, _by_declaration, _same_symbol
                 )
@@ -128,8 +124,23 @@ def _same_module(here: Module, base: Module) -> bool:
 
 
 def _same_symbol(here: Symbol, base: Symbol) -> bool:
-    shape = {"kind", "parameters", "returns", "type", "fields", "methods", "bases"}
-    return here.model_dump(include=shape) == base.model_dump(include=shape)
+    return (
+        here.kind,
+        here.parameters,
+        here.returns,
+        here.type,
+        here.fields,
+        here.methods,
+        here.bases,
+    ) == (
+        base.kind,
+        base.parameters,
+        base.returns,
+        base.type,
+        base.fields,
+        base.methods,
+        base.bases,
+    )
 
 
 def _same_member(here: Member, base: Member) -> bool:

@@ -142,6 +142,8 @@ const OPTIONS: Readonly<Record<string, string>> = {
   'elk.layered.spacing.edgeNodeBetweenLayers': '18',
 }
 
+export type Layouts = Pick<ELK, 'layout'>
+
 export interface Arrangement {
   isNested: boolean
   isStacked: boolean
@@ -149,7 +151,7 @@ export interface Arrangement {
 
 export async function placed(
   scene: Scene,
-  elk: ELK,
+  elk: Layouts,
   measure: Measure,
   { isNested, isStacked }: Arrangement,
 ): Promise<Placed> {
@@ -372,7 +374,7 @@ type Part = Omit<Placed, 'width' | 'height'> & {
 async function placedProgram(
   program: ProgramNode,
   arrows: readonly Arrow[],
-  elk: ELK,
+  elk: Layouts,
   measure: Measure,
   isNested: boolean,
 ): Promise<Part> {

@@ -18,6 +18,8 @@ To review a proposal, write it as interfaces in code and add `#lens=changes` to 
 
 Its code reader opens a file in the editor that is running, or in the one `LAUNCH_EDITOR` names, at the line it shows.
 
+It keeps what it read of each program by its contents, in `tools/atlas/node_modules/.cache`, so only a program that changed is read again; the browser keeps the layouts it drew.
+
 `tools/atlas/snapshot --help` prints the drawing for a chat instead.
 
 ## Requirements

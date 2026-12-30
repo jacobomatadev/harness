@@ -54,12 +54,16 @@ def _files(root: Path) -> Iterator[str]:
             yield (folder / file).relative_to(root).as_posix()
 
 
+def programs_of(root: Path, without: str = "") -> list[tuple[Identity, Reader]]:
+    return programs_in(
+        root, _files(root), lambda file: (root / file).read_text(), without
+    )
+
+
 def describe(root: Path, without: str = "") -> Structure:
     return Structure(
         programs=[
             read(root / identity.path, identity)
-            for identity, read in programs_in(
-                root, _files(root), lambda file: (root / file).read_text(), without
-            )
+            for identity, read in programs_of(root, without)
         ]
     )

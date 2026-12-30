@@ -1,7 +1,6 @@
 import { select } from 'd3-selection'
 import 'd3-transition'
 import { zoom, zoomIdentity, zoomTransform, type ZoomBehavior } from 'd3-zoom'
-import ELK from 'elkjs/lib/elk.bundled.js'
 import {
   html,
   nothing,
@@ -20,6 +19,7 @@ import {
   type Opening,
   type Version,
 } from './editor.ts'
+import { elk } from './elk.ts'
 import { tokensOf } from './highlight.ts'
 import { CHECK, COLLAPSE, EXPAND, FIT, HELP, REFRESH } from './icons.ts'
 import { loudArea, placed, type Font, type Placed } from './layout.ts'
@@ -48,7 +48,6 @@ type Reading =
   | { state: 'read'; code: Code }
   | { state: 'failed'; reason: string }
 
-const elk = new ELK()
 const context = document.createElement('canvas').getContext('2d')
 
 let reading: Reading = { state: 'reading' }
@@ -59,7 +58,8 @@ let laidFor = ''
 let zoomer: ZoomBehavior<SVGSVGElement, unknown> | null = null
 let isMoving = false
 let readAt: Date | null = null
-let reads = 0
+let asking = new AbortController()
+let isLaying = false
 let isFramed = false
 const files = new Map<string, File>()
 let active = 0
@@ -74,6 +74,7 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 })
 const SMALLEST = 0.62
+const UNNOTICED = 150
 
 function measure(text: string, font: Font): number {
   if (context === null)
@@ -105,14 +106,24 @@ function styleOf(font: Font): { font: string; letterSpacing: string } {
 }
 
 async function read(): Promise<void> {
-  const asked = ++reads
+  asking.abort()
+  asking = new AbortController()
+  const { signal } = asking
   reading = reading.state === 'read' ? reading : { state: 'reading' }
   files.clear()
   paint()
-  const response = await fetch(`/structure.json${window.location.search}`)
-  const body = await response.text()
-  if (asked !== reads) return
-  reading = response.ok ? parsed(body) : { state: 'failed', reason: body }
+  const answer = await fetch(`/structure.json${window.location.search}`, {
+    signal,
+  })
+    .then(async (response) => ({
+      isRead: response.ok,
+      body: await response.text(),
+    }))
+    .catch((error: unknown) => ({ isRead: false, body: String(error) }))
+  if (signal.aborted) return
+  reading = answer.isRead
+    ? parsed(answer.body)
+    : { state: 'failed', reason: answer.body }
   readAt = new Date()
   if (reading.state === 'read')
     view = reduce(view, { type: 'reveal', ids: arrivingAt(reading.code) })
@@ -187,11 +198,16 @@ async function update(): Promise<void> {
   if (key !== laidFor || placement === null) {
     const isFirst = placement === null
     laidFor = key
+    isLaying = true
+    const noticed = window.setTimeout(paint, UNNOTICED)
+    const asked = scene
     try {
-      placement = await placed(scene, elk, measure, {
+      const fresh = await placed(asked, elk, measure, {
         isNested: LENSES[view.lens].hasNestedModules,
         isStacked,
       })
+      if (laidFor !== key) return
+      placement = asked === scene ? fresh : refreshed(fresh, scene)
     } catch (error) {
       reading = {
         state: 'failed',
@@ -199,6 +215,9 @@ async function update(): Promise<void> {
       }
       paint()
       return
+    } finally {
+      window.clearTimeout(noticed)
+      if (laidFor === key) isLaying = false
     }
     paint()
     if (isFirst) fit(false)
@@ -297,14 +316,13 @@ function fit(isAnimated: boolean): void {
 
 function lensOf(lens: Lens): void {
   if (reading.state !== 'read') return
-  send({
+  void sent({
     type: 'lens',
     lens,
     expanded: lens === 'map' ? view.expanded : LENSES[lens].opens(reading.code),
-  })
-  window.setTimeout(() => {
+  }).then(() => {
     fit(true)
-  }, 60)
+  })
 }
 
 function changesOf(code: Code): number {
@@ -405,7 +423,7 @@ function onlyChanges(changes: number): TemplateResult | typeof nothing {
 }
 
 function tools(code: Code | null, changes: number): TemplateResult {
-  const isReading = reading.state === 'reading'
+  const isReading = reading.state === 'reading' || isLaying
 
   return html`<div class="tools">
     ${onlyChanges(changes)} ${code === null ? nothing : rulesChip(code)}
@@ -624,7 +642,7 @@ function keepInView(): void {
   const canvas = document.querySelector<SVGSVGElement>('svg.canvas')
   const box = view.isReading ? selectedBox() : undefined
   const key = `${String(view.isReading)} ${box?.node.id ?? ''}`
-  if (canvas === null || zoomer === null || key === keptFor) return
+  if (canvas === null || zoomer === null || isLaying || key === keptFor) return
   keptFor = key
   if (box === undefined || isSeen(canvas, box)) return
   const behavior = zoomer

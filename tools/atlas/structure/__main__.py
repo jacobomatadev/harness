@@ -1,19 +1,30 @@
 import argparse
-import io
 import json
+import signal
 import subprocess
 import sys
-import tarfile
-import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic.json_schema import GenerateJsonSchema
 
 from structure import Structure, compare, describe
-from structure.describe import programs_in
+from structure.describe import programs_of
+from structure.kept import Kept
+from structure.tree import Tree, git, tree_of_the_folder
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
+    from concurrent.futures import Executor, Future
+
+    from structure.document import Identity, Program
 
 TOOL = Path(__file__).resolve().parent.parent
-ENVIRONMENTS = ("node_modules", ".venv")
+KEPT = TOOL / "node_modules" / ".cache" / "atlas"
+AT_ONCE = 4
 
 
 class _Untitled(GenerateJsonSchema):
@@ -21,14 +32,8 @@ class _Untitled(GenerateJsonSchema):
         return False
 
 
-def _git(*command: str, folder: Path) -> bytes:
-    return subprocess.run(
-        ["git", "-C", str(folder), *command], check=True, stdout=subprocess.PIPE
-    ).stdout
-
-
 def _repository_of(folder: Path) -> Path:
-    return Path(_git("rev-parse", "--show-toplevel", folder=folder).decode().strip())
+    return Path(git("rev-parse", "--show-toplevel", folder=folder).decode().strip())
 
 
 def _itself_in(root: Path) -> str:
@@ -38,7 +43,7 @@ def _itself_in(root: Path) -> str:
 def _named(base: str, root: Path) -> str:
     if not base.endswith("/HEAD"):
         return base
-    return _git("rev-parse", "--abbrev-ref", base, folder=root).decode().strip()
+    return git("rev-parse", "--abbrev-ref", base, folder=root).decode().strip()
 
 
 parser = argparse.ArgumentParser(
@@ -69,47 +74,98 @@ parser.add_argument(
 arguments = parser.parse_args()
 
 
-def _at(revision: str, root: Path, into: Path) -> None:
-    files = _git("ls-tree", "-r", "--name-only", revision, folder=root).decode()
-    programs = programs_in(
-        root,
-        files.splitlines(),
-        lambda file: _git("show", f"{revision}:./{file}", folder=root).decode(),
-        _itself_in(root),
-    )
-    folders = [identity.path for identity, _ in programs]
-    beside = _git(
-        "ls-tree",
-        "--format=%(objecttype) %(path)",
-        revision,
-        folder=root,
-    ).decode()
-    loose = [
-        line.removeprefix("blob ")
-        for line in beside.splitlines()
-        if line.startswith("blob ")
-    ]
-    with tarfile.open(
-        fileobj=io.BytesIO(_git("archive", revision, *folders, *loose, folder=root))
-    ) as archive:
-        archive.extractall(into, filter="data")
-    for folder in folders:
-        for environment in ENVIRONMENTS:
-            installed = root / folder / environment
-            if installed.is_dir() and (into / folder).is_dir():
-                (into / folder / environment).symlink_to(installed.resolve())
-
-
-def _described_at(revision: str, root: Path) -> Structure:
-    with tempfile.TemporaryDirectory() as folder:
-        _at(revision, root, Path(folder))
+def _read_at(tree: Tree, program: Identity) -> Program:
+    with tree.checked_out(program) as folder:
         described = subprocess.run(
-            [sys.executable, "-m", "structure", folder],
+            [sys.executable, "-m", "structure", str(folder)],
             cwd=TOOL,
             check=True,
             stdout=subprocess.PIPE,
         )
-    return Structure.model_validate_json(described.stdout)
+    return next(
+        each
+        for each in Structure.model_validate_json(described.stdout).programs
+        if each.id == program.id
+    )
+
+
+class _Reading:
+    def __init__(self, root: Path, pool: Executor) -> None:
+        self._root = root
+        self._pool = pool
+        self._kept = Kept(KEPT)
+        self._started: dict[str, Future[Program]] = {}
+
+    def here(self, tree: Tree) -> list[Future[Program]]:
+        return [
+            self._start(
+                tree,
+                identity,
+                partial(read, self._root / identity.path),
+                partial(self._is_still, identity),
+            )
+            for identity, read in programs_of(self._root, _itself_in(self._root))
+        ]
+
+    def at(self, tree: Tree) -> list[Future[Program]]:
+        return [
+            self._start(tree, identity, partial(_read_at, tree), lambda _: True)
+            for identity, _ in tree.programs(_itself_in(self._root))
+        ]
+
+    def _is_still(self, identity: Identity, state: str) -> bool:
+        with tree_of_the_folder(self._root) as now:
+            return now.state_of(identity) == state
+
+    def _start(
+        self,
+        tree: Tree,
+        identity: Identity,
+        read: Callable[[Identity], Program],
+        is_still: Callable[[str], bool],
+    ) -> Future[Program]:
+        state = tree.state_of(identity)
+        if state is None:
+            return self._pool.submit(read, identity)
+        if state not in self._started:
+            self._started[state] = self._pool.submit(
+                self._kept.read,
+                state,
+                partial(read, identity),
+                partial(is_still, state),
+            )
+        return self._started[state]
+
+
+@contextmanager
+def _readers() -> Iterator[Executor]:
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        try:
+            yield pool
+        except BaseException:
+            pool.shutdown(wait=False, cancel_futures=True)
+            raise
+
+
+def _structure(reading: list[Future[Program]]) -> Structure:
+    return Structure(programs=[each.result() for each in reading])
+
+
+def _described(root: Path, head: str | None, base: str | None) -> Structure:
+    with tree_of_the_folder(root) as copy, _readers() as pool:
+        reading = _Reading(root, pool)
+        here = reading.here(copy) if head is None else reading.at(Tree(root, head))
+        if base is None:
+            return _structure(here)
+        since = git("merge-base", head or "HEAD", base, folder=root).decode().strip()
+        old = reading.at(Tree(root, since))
+        return compare(
+            _structure(here),
+            _structure(old),
+            f"{_named(base, root)} · {since[:7]}",
+            since,
+        )
 
 
 if arguments.schema:
@@ -119,21 +175,9 @@ if arguments.schema:
     )
 else:
     root = (arguments.root or _repository_of(Path.cwd())).resolve()
-    head = arguments.head or "HEAD"
-    here = (
+    structure = (
         describe(root, _itself_in(root))
-        if arguments.head is None
-        else _described_at(head, root)
+        if arguments.base is None and arguments.head is None
+        else _described(root, arguments.head, arguments.base)
     )
-    if arguments.base is None:
-        sys.stdout.write(here.model_dump_json())
-    else:
-        since = _git("merge-base", head, arguments.base, folder=root).decode().strip()
-        sys.stdout.write(
-            compare(
-                here,
-                _described_at(since, root),
-                f"{_named(arguments.base, root)} · {since[:7]}",
-                since,
-            ).model_dump_json()
-        )
+    sys.stdout.write(structure.model_dump_json())

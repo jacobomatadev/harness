@@ -140,6 +140,17 @@ export interface Request {
   served: Endpoint
 }
 
+function once<Key, Value>(work: (key: Key) => Value): (key: Key) => Value {
+  const known = new Map<Key, { value: Value }>()
+
+  return (key) => {
+    const kept = known.get(key) ?? { value: work(key) }
+    known.set(key, kept)
+
+    return kept.value
+  }
+}
+
 export class Code {
   readonly modules: ReadonlyMap<string, Module>
   readonly symbols: ReadonlyMap<string, Symbol>
@@ -151,6 +162,7 @@ export class Code {
   readonly relations: readonly Relation[]
   readonly requests: readonly Request[]
   readonly compositionRoots: ReadonlySet<string>
+  readonly #programOf: ReadonlyMap<string, Program>
   readonly #children: ReadonlyMap<string, Module[]>
   readonly #symbolsOf: ReadonlyMap<string, Symbol[]>
   readonly #forbidden: ReadonlyMap<string, readonly string[]>
@@ -193,6 +205,11 @@ export class Code {
       ),
     )
     this.symbols = new Map(symbols.map((symbol) => [symbol.id, symbol]))
+    this.#programOf = new Map(
+      structure.programs.flatMap((program) =>
+        program.modules.map((module) => [module.id, program] as const),
+      ),
+    )
     this.#children = Map.groupBy(modules, (module) => module.parent ?? '')
     this.#symbolsOf = Map.groupBy(symbols, (symbol) => symbol.module)
     this.#forbidden = new Map(
@@ -235,9 +252,7 @@ export class Code {
   }
 
   programOf(id: string): Program | undefined {
-    return this.programs.find((program) =>
-      program.modules.some((module) => module.id === id),
-    )
+    return this.#programOf.get(id)
   }
 
   topOf(program: Program): Module[] {
@@ -264,7 +279,7 @@ export class Code {
     return chain
   }
 
-  chainOf(id: string): string[] {
+  readonly chainOf = once((id: string): string[] => {
     const symbol = this.symbols.get(id)
     const module = id.endsWith(MEMBERS)
       ? id.slice(0, -MEMBERS.length)
@@ -277,14 +292,14 @@ export class Code {
       ...modules.reverse(),
       ...(module === id ? [] : [id]),
     ]
-  }
+  })
 
-  within(id: string): Module[] {
+  readonly within = once((id: string): Module[] => {
     return this.childrenOf(id).flatMap((child) => [
       child,
       ...this.within(child.id),
     ])
-  }
+  })
 
   interfaceOf(module: Module): Symbol[] {
     return module.interface.flatMap((id) => this.symbols.get(id) ?? [])
@@ -296,12 +311,12 @@ export class Code {
     return this.#definedIn(module).filter((symbol) => !offered.has(symbol.id))
   }
 
-  implementationLines(module: Module): number {
+  readonly implementationLines = once((module: Module): number => {
     return this.#definedIn(module).reduce(
       (lines, symbol) => lines + symbol.source.text.split('\n').length,
       0,
     )
-  }
+  })
 
   #definedIn(module: Module): Symbol[] {
     return [module, ...this.within(module.id)].flatMap((each) =>
@@ -309,7 +324,7 @@ export class Code {
     )
   }
 
-  librariesOf(module: Module): Library[] {
+  readonly librariesOf = once((module: Module): Library[] => {
     const inside = new Set([
       module.id,
       ...this.within(module.id).map((each) => each.id),
@@ -344,9 +359,9 @@ export class Code {
         ]
       })
       .sort((a, b) => a.name.localeCompare(b.name))
-  }
+  })
 
-  portsOf(module: Module): Tag[] {
+  readonly portsOf = once((module: Module): Tag[] => {
     const inside = new Set([
       module.id,
       ...this.within(module.id).map((each) => each.id),
@@ -371,9 +386,9 @@ export class Code {
         ]),
       ).values(),
     ]
-  }
+  })
 
-  isDriven(module: Module): boolean {
+  readonly isDriven = once((module: Module): boolean => {
     const inside = new Set([
       module.id,
       ...this.within(module.id).map((each) => each.id),
@@ -386,7 +401,7 @@ export class Code {
         inside.has(moduleOf(relation.source)) &&
         !inside.has(moduleOf(relation.target)),
     )
-  }
+  })
 
   brokenAt(symbol: string, member = ''): Rule[] {
     return this.#broken.get(`${symbol}#${member}`) ?? []
